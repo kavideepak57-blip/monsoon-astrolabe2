@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a2b">
+  <title>Monsoon Astrolabe — The Moonwater Trail</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 22px; color: #f3f1e8; background: radial-gradient(ellipse at 50% 0%, #24354b 0%, #111a2b 55%, #090f1b 100%); }
+    .game-shell { width: min(1120px, 100%); }
+    .topbar { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin: 0 2px 13px; }
+    .eyebrow { margin: 0 0 5px; color: #a9c5c6; font-size: 10px; font-weight: 800; letter-spacing: .24em; text-transform: uppercase; }
+    h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(24px, 4vw, 36px); font-weight: 500; letter-spacing: -.035em; }
+    .top-note { color: #aab4bf; font-size: 12px; text-align: right; }
+    .frame { position: relative; overflow: hidden; border: 1px solid #72858b66; border-radius: 17px; background: #101a2b; box-shadow: 0 28px 80px #0008, 0 2px 0 #ffffff12 inset; }
+    canvas { display: block; width: 100%; aspect-ratio: 16 / 9; touch-action: none; }
+    .hud { position: absolute; inset: 14px 14px auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; }
+    .panel { padding: 10px 13px; border: 1px solid #e3eee62a; border-radius: 11px; background: #101a2bcc; backdrop-filter: blur(9px); box-shadow: 0 6px 20px #0002; }
+    .panel-label { display: block; margin-bottom: 5px; color: #a7bdba; font-size: 9px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    .objective { font-family: Georgia, serif; font-size: 15px; }
+    .gate-readout { display: flex; align-items: center; gap: 7px; color: #e7e5d9; font-size: 11px; white-space: nowrap; }
+    .pip { width: 8px; height: 8px; border-radius: 50%; background: #52646a; box-shadow: 0 0 0 3px #ffffff0a; }
+    .pip.open { background: #a6e7c2; box-shadow: 0 0 12px #9df0c6a8; }
+    .toast { position: absolute; left: 50%; bottom: 60px; transform: translate(-50%, 10px); padding: 9px 14px; border: 1px solid #d5e7d34a; border-radius: 999px; background: #13231fdf; color: #f4efda; font-size: 12px; opacity: 0; transition: .22s ease; pointer-events: none; white-space: nowrap; }
+    .toast.show { transform: translate(-50%, 0); opacity: 1; }
+    .bottomline { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 12px 3px 0; color: #a8b2bc; font-size: 11px; }
+    .keys { display: flex; align-items: center; gap: 6px; }
+    kbd { min-width: 22px; padding: 4px 6px; border: 1px solid #ffffff2b; border-bottom-width: 2px; border-radius: 5px; color: #e7e7dc; background: #ffffff0b; font: 10px ui-monospace, monospace; text-align: center; }
+    .mobile-controls { display: none; gap: 8px; justify-content: center; margin-top: 12px; }
+    .mobile-controls button, .restart { border: 1px solid #ffffff2b; border-radius: 9px; padding: 9px 12px; color: #f1eee3; background: #ffffff0b; font: inherit; }
+    .mobile-controls button:active, .restart:active { background: #ffffff21; }
+    .bottomline .restart { padding: 6px 10px; font-size: 11px; pointer-events: auto; cursor: pointer; }
+    @media (max-width: 650px) { body { padding: 12px; } .top-note { display: none; } .hud { inset: 8px; } .panel { padding: 7px 9px; } .objective { font-size: 12px; } .gate-readout { gap: 5px; font-size: 9px; } .panel-label { font-size: 8px; } .bottomline { font-size: 10px; } .keys { display: none; } .mobile-controls { display: flex; } .toast { bottom: 42px; font-size: 10px; } }
+  </style>
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <div><p class="eyebrow">A small night-time adventure</p><h1>The Moonwater Trail</h1></div>
+      <div class="top-note">The terraces are thirsty.<br>Wake the old sky-machine.</div>
+    </header>
+    <section class="frame" aria-label="Monsoon Astrolabe game">
+      <canvas id="game" aria-label="Explore moonlit rice terraces, open the sluice gates, and activate the astrolabe"></canvas>
+      <div class="hud">
+        <div class="panel"><span class="panel-label">Your task</span><span class="objective" id="objective">Open the three sluice gates</span></div>
+        <div class="panel"><span class="panel-label">Waterways</span><div class="gate-readout"><span class="pip" id="pip0"></span><span class="pip" id="pip1"></span><span class="pip" id="pip2"></span><span id="gate-count">0 / 3</span></div></div>
+      </div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </section>
+    <footer class="bottomline"><span>Wander the terraces. Listen for the water.</span><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <kbd>E</kbd> interact</span><button class="restart" id="restart" type="button">Restart journey</button></footer>
+    <div class="mobile-controls" aria-label="Touch controls"><button data-key="ArrowLeft">←</button><button data-key="ArrowUp">↑</button><button data-key="ArrowDown">↓</button><button data-key="ArrowRight">→</button><button data-action="interact">Interact</button></div>
+  </main>
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const objective = document.getElementById('objective');
+  const gateCount = document.getElementById('gate-count');
+  const toast = document.getElementById('toast');
+  const W = 1600, H = 900;
+  const player = { x: 150, y: 655, r: 14, facing: 1, moving: false };
+  const gates = [
+    { x: 485, y: 555, open: false, name: 'Upper sluice' },
+    { x: 915, y: 655, open: false, name: 'Reed sluice' },
+    { x: 1290, y: 505, open: false, name: 'Moon sluice' }
+  ];
+  const altar = { x: 1450, y: 365 };
+  const keys = new Set();
+  let lastTime = 0, time = 0, toastTimer = 0, won = false;
+  let stars = [];
+  let dpr = 1, viewW = 0, viewH = 0;
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+    viewW = W;
+    viewH = W * rect.height / rect.width;
+    if (viewH > H) viewH = H;
+    const scale = dpr * rect.width / W;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  }
+  function makeStars() {
+    let seed = 113;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    stars = Array.from({ length: 155 }, () => ({ x: rand() * W, y: rand() * 440, r: .5 + rand() * 1.5, phase: rand() * 7, alpha: .3 + rand() * .65 }));
+  }
+  function roundedRect(x, y, w, h, r) {
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+  }
+  function path(points, fill, stroke, width = 1) {
+    ctx.beginPath(); ctx.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+    ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
+  }
+  function drawSky() {
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#10192c'); sky.addColorStop(.52, '#27394c'); sky.addColorStop(1, '#81918a');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    for (const s of stars) {
+      const a = s.alpha * (.68 + Math.sin(time * 1.4 + s.phase) * .28);
+      ctx.globalAlpha = a; ctx.fillStyle = '#fff1cf'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+      if (s.r > 1.5) { ctx.strokeStyle = `rgba(255,241,207,${a * .42})`; ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(s.x - 4, s.y); ctx.lineTo(s.x + 4, s.y); ctx.moveTo(s.x, s.y - 4); ctx.lineTo(s.x, s.y + 4); ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1;
+    const moon = ctx.createRadialGradient(1220, 174, 4, 1220, 174, 98);
+    moon.addColorStop(0, '#f8eac5'); moon.addColorStop(.28, '#e8dcb9'); moon.addColorStop(1, '#e8dcb900');
+    ctx.fillStyle = moon; ctx.beginPath(); ctx.arc(1220, 174, 98, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f1e6c6'; ctx.beginPath(); ctx.arc(1220, 174, 29, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d7ceb1'; ctx.globalAlpha = .45; ctx.beginPath(); ctx.arc(1210, 165, 5, 0, Math.PI * 2); ctx.arc(1231, 181, 3, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    // Distant mountain silhouettes
+    path([[0,430],[160,325],[260,386],[415,280],[560,386],[700,320],[850,404],[1000,295],[1140,386],[1300,300],[1460,390],[1600,310],[1600,620],[0,620]], '#344657');
+    path([[0,485],[220,390],[360,450],[540,360],[680,452],[845,374],[1000,456],[1170,375],[1320,450],[1485,365],[1600,425],[1600,650],[0,650]], '#405856');
+    // Snowless moonlit ridge highlights
+    ctx.strokeStyle = '#b3c2b14a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(270, 381); ctx.lineTo(415,280); ctx.lineTo(513,366); ctx.moveTo(832,394); ctx.lineTo(1000,295); ctx.lineTo(1120,368); ctx.moveTo(1280,325); ctx.lineTo(1300,300); ctx.lineTo(1405,374); ctx.stroke();
+  }
+  function terrace(y, left, right, color, water = false) {
+    ctx.beginPath(); ctx.moveTo(left, y); ctx.bezierCurveTo(left + 170, y - 70, right - 180, y - 54, right, y - 14);
+    ctx.lineTo(right, y + 105); ctx.bezierCurveTo(right - 220, y + 143, left + 240, y + 130, left, y + 105); ctx.closePath();
+    const g = ctx.createLinearGradient(0, y - 25, 0, y + 130); g.addColorStop(0, color); g.addColorStop(1, '#23352f'); ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = '#b1b89866'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(left, y); ctx.bezierCurveTo(left + 170, y - 70, right - 180, y - 54, right, y - 14); ctx.stroke();
+    ctx.strokeStyle = '#d1d6c51a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(left + 18, y + 16); ctx.bezierCurveTo(left + 190, y - 32, right - 160, y - 27, right - 14, y + 1); ctx.stroke();
+    if (water) drawWater(left + 80, y + 36, right - left - 160);
+  }
+  function drawWater(x, y, width) {
+    ctx.save(); ctx.globalAlpha = .9;
+    const wg = ctx.createLinearGradient(x, y, x, y + 13); wg.addColorStop(0, '#c2d6c779'); wg.addColorStop(.45, '#84b7b68a'); wg.addColorStop(1, '#477a7b88');
+    roundedRect(x, y, width, 15, 7); ctx.fillStyle = wg; ctx.fill();
+    ctx.strokeStyle = '#e0edc65c'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 12, y + 4); ctx.quadraticCurveTo(x + width * .4, y + 1, x + width * .7, y + 5); ctx.stroke();
+    const flow = (time * 38) % 70;
+    for (let i = 0; i < 7; i++) { ctx.globalAlpha = .35; ctx.fillStyle = '#e5f1d7'; ctx.fillRect(x + ((i * 83 + flow) % width), y + 8 + Math.sin(time * 2 + i) * 2, 13, 1); }
+    ctx.restore();
+  }
+  function drawLandscape() {
+    // Layered rice paddies and their stepped earth banks
+    terrace(490, -50, 900, '#526b59', true);
+    terrace(555, 690, 1670, '#61745a', true);
+    terrace(640, -20, 1180, '#586f55', true);
+    terrace(712, 840, 1720, '#5e7151', true);
+    terrace(795, -70, 1250, '#52684e', true);
+    terrace(872, 640, 1720, '#4c6149', false);
+    // Little rice shoots
+    for (let x = 70; x < W; x += 72) {
+      const y = 618 + Math.sin(x * .016) * 23;
+      if (x % 3) { ctx.strokeStyle = '#b8c98288'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + 18); ctx.lineTo(x - 4, y + 4); ctx.moveTo(x, y + 18); ctx.lineTo(x + 4, y + 1); ctx.stroke(); }
+    }
+    // Foreground grasses
+    for (let i = 0; i < 50; i++) {
+      const x = (i * 127 + 24) % W, y = 828 + (i % 5) * 11;
+      ctx.strokeStyle = i % 2 ? '#a5b77a88' : '#c1bf7880'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + 20); ctx.quadraticCurveTo(x - 8, y + 6, x - 5, y - 1); ctx.moveTo(x, y + 20); ctx.quadraticCurveTo(x + 7, y + 7, x + 5, y - 3); ctx.stroke();
+    }
+    // Shrine lanterns
+    [[300, 526], [1110, 632], [1510, 472]].forEach(([x, y]) => {
+      const glow = ctx.createRadialGradient(x, y, 1, x, y, 44); glow.addColorStop(0, '#f6d58b7a'); glow.addColorStop(1, '#f6d58b00'); ctx.fillStyle = glow; ctx.fillRect(x - 45, y - 45, 90, 90);
+      ctx.fillStyle = '#665746'; ctx.fillRect(x - 3, y + 2, 6, 19); ctx.fillStyle = '#efcf8e'; ctx.fillRect(x - 5, y - 8, 10, 12); ctx.fillStyle = '#f8e0a9'; ctx.fillRect(x - 8, y - 11, 16, 3);
+    });
+  }
+  function drawGate(g, index) {
+    const pulse = .7 + Math.sin(time * 2 + index) * .12;
+    // Channel gap and stonework
+    ctx.fillStyle = '#39453d'; ctx.fillRect(g.x - 34, g.y - 14, 68, 34);
+    ctx.fillStyle = '#7e816a'; ctx.fillRect(g.x - 39, g.y - 20, 11, 47); ctx.fillRect(g.x + 28, g.y - 20, 11, 47);
+    ctx.fillStyle = '#a1a081'; ctx.fillRect(g.x - 43, g.y - 24, 19, 7); ctx.fillRect(g.x + 24, g.y - 24, 19, 7);
+    if (g.open) {
+      ctx.fillStyle = '#a8d7c6'; ctx.globalAlpha = .8; ctx.fillRect(g.x - 26, g.y + 7, 52, 5); ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#d1f6dc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(g.x - 21, g.y + 13); ctx.lineTo(g.x + 27, g.y + 13); ctx.stroke();
+    } else {
+      ctx.fillStyle = '#554f42'; ctx.fillRect(g.x - 24, g.y - 11, 48, 29);
+      ctx.strokeStyle = '#c9ae76'; ctx.lineWidth = 3; for (let x = g.x - 19; x <= g.x + 19; x += 9) { ctx.beginPath(); ctx.moveTo(x, g.y - 10); ctx.lineTo(x, g.y + 16); ctx.stroke(); }
+    }
+    ctx.fillStyle = '#b3a47a'; ctx.beginPath(); ctx.arc(g.x, g.y - 36, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#d9c996'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(g.x, g.y - 36, 17, -Math.PI * .75, Math.PI * .75); ctx.stroke();
+    ctx.fillStyle = g.open ? `rgba(164,239,196,${pulse})` : '#e6b866'; ctx.beginPath(); ctx.arc(g.x, g.y - 36, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e1dfc8'; ctx.font = '12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(g.name, g.x, g.y - 55);
+    if (near(player, g, 65)) prompt(g.open ? 'E  CLOSE GATE' : 'E  OPEN GATE', g.x, g.y - 78);
+  }
+  function drawAstrolabe() {
+    const x = altar.x, y = altar.y;
+    const active = won;
+    const glow = ctx.createRadialGradient(x, y, 5, x, y, active ? 145 : 95);
+    glow.addColorStop(0, active ? '#f5d89466' : '#9dd2c62c'); glow.addColorStop(1, '#a9d8ca00'); ctx.fillStyle = glow; ctx.fillRect(x - 150, y - 150, 300, 300);
+    // stepped pedestal
+    path([[x-66,y+77],[x-54,y+35],[x+54,y+35],[x+66,y+77]], '#5b594b', '#a69a73');
+    path([[x-47,y+35],[x-38,y+12],[x+38,y+12],[x+47,y+35]], '#77725a', '#c2b17c');
+    ctx.save(); ctx.translate(x, y - 30); ctx.rotate(time * (active ? .25 : .09));
+    ctx.strokeStyle = active ? '#ffe4a3' : '#d5c58b'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 57, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#a9d1c2'; ctx.beginPath(); ctx.arc(0, 0, 44, .1, Math.PI * 1.9); ctx.stroke();
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; ctx.save(); ctx.rotate(a); ctx.strokeStyle = '#d9cc9d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -49); ctx.lineTo(0, -56); ctx.stroke(); ctx.restore(); }
+    ctx.restore();
+    ctx.strokeStyle = '#e0c77e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y - 81); ctx.lineTo(x + 1, y + 19); ctx.moveTo(x - 43, y - 20); ctx.lineTo(x + 42, y - 20); ctx.stroke();
+    ctx.fillStyle = active ? '#fff1ba' : '#9ec8bc'; ctx.beginPath(); ctx.arc(x, y - 30, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f1e5c4'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('THE MONSOON ASTROLABE', x, y + 101);
+    if (near(player, altar, 95)) prompt(gates.every(g => g.open) ? (won ? 'THE SKY IS ALIGNED' : 'E  AWAKEN ASTROLABE') : 'OPEN EVERY GATE FIRST', x, y + 127);
+  }
+  function near(a, b, d) { return Math.hypot(a.x - b.x, a.y - b.y) < d; }
+  function prompt(text, x, y) {
+    ctx.font = 'bold 11px system-ui'; const w = ctx.measureText(text).width + 20;
+    roundedRect(x - w / 2, y - 15, w, 23, 8); ctx.fillStyle = '#101b26dd'; ctx.fill(); ctx.strokeStyle = '#d5e2c244'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.fillStyle = '#f5efda'; ctx.fillText(text, x, y + 1);
+  }
+  function drawPlayer() {
+    const bob = player.moving ? Math.sin(time * 13) * 2 : 0;
+    ctx.save(); ctx.translate(player.x, player.y + bob); if (player.facing < 0) ctx.scale(-1, 1);
+    ctx.fillStyle = '#18221f66'; ctx.beginPath(); ctx.ellipse(0, 18, 19, 6, 0, 0, Math.PI * 2); ctx.fill();
+    // cloak and hood
+    ctx.fillStyle = '#d1a878'; ctx.beginPath(); ctx.arc(0, -12, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#304e4c'; ctx.beginPath(); ctx.moveTo(-10, -5); ctx.quadraticCurveTo(-15, 5, -12, 16); ctx.lineTo(12, 16); ctx.quadraticCurveTo(15, 3, 9, -5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#b97958'; ctx.beginPath(); ctx.moveTo(-9, -15); ctx.quadraticCurveTo(0, -30, 10, -15); ctx.lineTo(7, -9); ctx.lineTo(-8, -9); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f4dfb8'; ctx.beginPath(); ctx.arc(3, -12, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#d2bc81'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-7, 13); ctx.lineTo(-8, 19); ctx.moveTo(7, 13); ctx.lineTo(8, 19); ctx.stroke();
+    ctx.restore();
+  }
+  function updateHud() {
+    const n = gates.filter(g => g.open).length;
+    gateCount.textContent = `${n} / 3`;
+    gates.forEach((g, i) => document.getElementById(`pip${i}`).classList.toggle('open', g.open));
+    objective.textContent = won ? 'The monsoon remembers' : n === 3 ? 'Reach the astrolabe' : 'Open the three sluice gates';
+  }
+  function say(message) {
+    toast.textContent = message; toast.classList.add('show'); toastTimer = 2.4;
+  }
+  function interact() {
+    if (won) { say('The stars are keeping watch.'); return; }
+    const gate = gates.find(g => near(player, g, 66));
+    if (gate) {
+      gate.open = !gate.open; say(`${gate.name} ${gate.open ? 'opened — water is moving' : 'closed'}.`); updateHud(); return;
+    }
+    if (near(player, altar, 98)) {
+      if (gates.every(g => g.open)) { won = true; say('The astrolabe turns. The terraces shine.'); updateHud(); }
+      else say('The astrolabe needs all three waterways.');
+      return;
+    }
+    say('Nothing nearby answers. Follow the water channels.');
+  }
+  function reset() { player.x = 150; player.y = 655; gates.forEach(g => g.open = false); won = false; updateHud(); say('A new night begins.'); }
+  function frame(now) {
+    const dt = Math.min((now - lastTime) / 1000 || 0, .04); lastTime = now; time += dt;
+    if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) toast.classList.remove('show'); }
+    let dx = 0, dy = 0;
+    if (keys.has('ArrowLeft') || keys.has('a') || keys.has('A')) dx--;
+    if (keys.has('ArrowRight') || keys.has('d') || keys.has('D')) dx++;
+    if (keys.has('ArrowUp') || keys.has('w') || keys.has('W')) dy--;
+    if (keys.has('ArrowDown') || keys.has('s') || keys.has('S')) dy++;
+    const mag = Math.hypot(dx, dy) || 1; player.moving = !!(dx || dy);
+    const speed = 190; player.x = Math.max(30, Math.min(W - 30, player.x + dx / mag * speed * dt)); player.y = Math.max(360, Math.min(H - 26, player.y + dy / mag * speed * dt));
+    if (dx) player.facing = Math.sign(dx);
+    const cameraX = Math.max(0, Math.min(W - viewW, player.x - viewW / 2));
+    const cameraY = Math.max(0, Math.min(H - viewH, player.y - viewH / 2));
+    ctx.clearRect(0, 0, W, H); ctx.save(); ctx.translate(-cameraX, -cameraY);
+    drawSky(); drawLandscape(); gates.forEach(drawGate); drawAstrolabe(); drawPlayer();
+    ctx.restore(); requestAnimationFrame(frame);
+  }
+  window.addEventListener('keydown', e => {
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+    if ((e.key === 'e' || e.key === 'E') && !e.repeat) interact();
+    if (e.key === 'r' || e.key === 'R') reset();
+    keys.add(e.key);
+  });
+  window.addEventListener('keyup', e => keys.delete(e.key));
+  window.addEventListener('blur', () => keys.clear());
+  document.getElementById('restart').addEventListener('click', reset);
+  document.querySelectorAll('.mobile-controls button').forEach(button => {
+    const key = button.dataset.key;
+    if (key) {
+      button.addEventListener('pointerdown', e => { e.preventDefault(); keys.add(key); });
+      ['pointerup','pointerleave','pointercancel'].forEach(type => button.addEventListener(type, () => keys.delete(key)));
+    }
+    if (button.dataset.action === 'interact') button.addEventListener('click', interact);
+  });
+  window.addEventListener('resize', resize);
+  makeStars(); resize(); updateHud(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
