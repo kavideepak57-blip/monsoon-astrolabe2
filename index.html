@@ -143,7 +143,13 @@
         </div>
         <div class="sluice-controls" id="sluice-controls"></div></div>
       </div>
-      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button><button type="button" id="start-phase13">Play Phase 13</button><button type="button" id="start-phase14">Play Phase 14</button><button type="button" id="start-phase15">Play Phase 15</button><button type="button" id="start-phase16">Play Phase 16</button><button type="button" id="start-phase17">Play Phase 17</button><button type="button" id="start-phase18">Play Phase 18</button><button type="button" id="start-phase19">Play Phase 19</button></div>
+      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button><button type="button" id="start-phase13">Play Phase 13</button><button type="button" id="start-phase14">Play Phase 14</button><button type="button" id="start-phase15">Play Phase 15</button><button type="button" id="start-phase16">Play Phase 16</button><button type="button" id="start-phase17">Play Phase 17</button><button type="button" id="start-phase18">Play Phase 18</button><button type="button" id="start-phase19">Play Phase 19</button><button type="button" id="start-phase20">Play Phase 20</button></div>
+      <div id="victory-screen" style="display:none;position:absolute;inset:0;background:radial-gradient(circle at 50% 62%,#f7c87388 0%,#101a2be8 58%,#090f1bf5 100%);align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:24px;z-index:10;">
+        <p class="eyebrow" style="color:#f6d894;">Grand Finale Complete</p>
+        <h2 style="font:500 clamp(28px,5vw,48px) Georgia,serif;margin:6px 0;color:#fff6dc;">Sunrise Awakens</h2>
+        <p id="victory-score" style="font:700 20px ui-monospace,monospace;color:#9ce4b5;margin:10px 0 18px;">Final Score: 0</p>
+        <button type="button" class="restart" id="victory-restart" style="padding:10px 18px;font-size:13px;cursor:pointer;">Play Again</button>
+      </div>
       <div class="split-lane-panel" id="master-astro-hud" style="bottom:14px;top:auto;display:none;" aria-live="polite">
         <div class="triangulation-heading"><strong>Master Astrolabe</strong><span class="dawn-time" id="master-progress">0 / 3 aligned</span></div>
         <div id="master-ring-rows" style="margin-top:6px;display:grid;gap:5px;"></div>
@@ -342,7 +348,8 @@
     if (phase === 9 || phase === 10 || phase === 11 || phase === 12) drawSplitLaneDivider();
     if (phase === 12) drawPhase12Channels();
     if (phase === 13 || phase === 16) drawStormEffects();
-    if (phase === 17 || phase === 19) drawMasterAstrolabe();
+    if (phase === 17 || phase === 19 || phase === 20) drawMasterAstrolabe();
+    if (phase === 20 && won) drawSunriseVictory();
     if ((phase === 10 || phase === 11 || phase === 12) && dualTriAnim > 0) drawDualTriangulationBurst();
     terrace(555, 690, 1670, '#61745a', true);
     terrace(640, -20, 1180, '#586f55', true);
@@ -633,6 +640,30 @@
   document.getElementById('start-phase17').addEventListener('click', startPhase17);
   document.getElementById('start-phase18').addEventListener('click', startPhase18);
   document.getElementById('start-phase19').addEventListener('click', startPhase19);
+  document.getElementById('start-phase20').addEventListener('click', startPhase20);
+  document.getElementById('victory-restart').addEventListener('click', () => { document.getElementById('victory-screen').style.display = 'none'; reset(); });
+  function drawSunriseVictory() {
+    ctx.save();
+    const g = ctx.createRadialGradient(800, 620, 20, 800, 620, 560 + Math.sin(time * 2) * 24);
+    g.addColorStop(0, '#fff2b8ee'); g.addColorStop(0.4, '#f4a95088'); g.addColorStop(1, '#101a2b00');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+  function startPhase20() {
+    phase = 20; DAWN_LIMIT = 90; dawnRemaining = DAWN_LIMIT; dawnWarningShown = false; dawnCriticalShown = false; dawnFinalShown = false;
+    won = false; ringMode = false; missionFailed = false; masterSelected = 0; emergencyHold = 0; emergencyWarned = false;
+    masterRings[0].target = 150; masterRings[0].angle = 30;
+    masterRings[1].target = 270; masterRings[1].angle = 150;
+    masterRings[2].target = 30; masterRings[2].angle = 270;
+    emergencyTerraces.forEach((t, i) => { t.level = [58, 52, 48, 44][i]; t.open = false; });
+    document.getElementById('split-lane-panel').classList.remove('visible');
+    document.getElementById('storm-hud').style.display = 'none';
+    document.getElementById('victory-screen').style.display = 'none';
+    document.getElementById('level-unlock').classList.remove('visible');
+    objective.textContent = 'Phase 20 · Grand Finale: align & balance all';
+    renderMasterHud(); renderEmergencyHud(); updateHud(); updateDawnHud('Grand Finale');
+    say('Phase 20 · Grand Finale! Align all 3 Master Astrolabe rings and keep channels safe!');
+  }
   function startPhase19() {
     phase = 19; DAWN_LIMIT = 60; dawnRemaining = DAWN_LIMIT; dawnWarningShown = false; dawnCriticalShown = false; dawnFinalShown = false;
     won = false; ringMode = false; missionFailed = false; masterSelected = 0;
@@ -688,8 +719,8 @@
     const panel = document.getElementById('master-astro-hud');
     const rows = document.getElementById('master-ring-rows');
     if (!panel || !rows) return;
-    panel.style.display = (phase === 17 || phase === 19) ? 'block' : 'none';
-    if (phase !== 17 && phase !== 19) return;
+    panel.style.display = (phase === 17 || phase === 19 || phase === 20) ? 'block' : 'none';
+    if (phase !== 17 && phase !== 19 && phase !== 20) return;
     const count = masterRings.filter(r => Math.abs(angleDifference(r.angle, r.target)) <= 4).length;
     document.getElementById('master-progress').textContent = `${count} / 3 aligned`;
     rows.innerHTML = masterRings.map((r, i) => {
@@ -711,10 +742,17 @@
       masterRings[idx].angle = (masterRings[idx].angle + Number(btn.dataset.masterStep) * 15 + 360) % 360;
       if (masterRings.every(r => Math.abs(angleDifference(r.angle, r.target)) <= 4)) {
         won = true;
-        document.getElementById('level-unlock-text').textContent = phase === 19 ? '✓ Phase 19 complete · Final Star Challenge won!' : '✓ Phase 17 complete · Master Astrolabe aligned!';
-        document.getElementById(`start-phase${phase}`).style.display = 'none';
-        document.getElementById('level-unlock').classList.add('visible');
-        say(phase === 19 ? 'Final Star Challenge complete before dawn!' : 'Master Astrolabe aligned! All three star targets synchronized.');
+        if (phase === 20) {
+          const score = 1000 + Math.round(dawnRemaining * 10) + (emergencyTerraces.every(t => t.level < 85) ? 500 : 0);
+          document.getElementById('victory-score').textContent = `Final Score: ${score}`;
+          document.getElementById('victory-screen').style.display = 'flex';
+          say('GRAND FINALE COMPLETE! Sunrise awakens over the terraces.');
+        } else {
+          document.getElementById('level-unlock-text').textContent = phase === 19 ? '✓ Phase 19 complete · Final Star Challenge won!' : '✓ Phase 17 complete · Master Astrolabe aligned!';
+          document.getElementById(`start-phase${phase}`).style.display = 'none';
+          document.getElementById('level-unlock').classList.add('visible');
+          say(phase === 19 ? 'Final Star Challenge complete before dawn!' : 'Master Astrolabe aligned! All three star targets synchronized.');
+        }
       }
       renderMasterHud();
     }));
@@ -762,8 +800,8 @@
     const panel = document.getElementById('emergency-hud');
     const grid = document.getElementById('emergency-grid');
     if (!panel || !grid) return;
-    panel.style.display = (phase === 14 || phase === 15 || phase === 16 || phase === 18) ? 'block' : 'none';
-    if (phase !== 14 && phase !== 15 && phase !== 16 && phase !== 18) return;
+    panel.style.display = (phase === 14 || phase === 15 || phase === 16 || phase === 18 || phase === 20) ? 'block' : 'none';
+    if (phase !== 14 && phase !== 15 && phase !== 16 && phase !== 18 && phase !== 20) return;
     const tEl = document.getElementById('emergency-timer');
     if (tEl) tEl.textContent = phase === 18 ? `Supply ${Math.round(sharedWaterSupply)}% · Hold ${Math.max(0, Math.ceil(20 - emergencyHold))}s` : `Hold ${Math.max(0, Math.ceil(20 - emergencyHold))}s`;
     grid.innerHTML = emergencyTerraces.map((t, i) => {
