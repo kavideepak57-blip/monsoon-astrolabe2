@@ -25,6 +25,21 @@
     .pip.open { background: #a6e7c2; box-shadow: 0 0 12px #9df0c6a8; }
     .toast { position: absolute; left: 50%; bottom: 60px; transform: translate(-50%, 10px); padding: 9px 14px; border: 1px solid #d5e7d34a; border-radius: 999px; background: #13231fdf; color: #f4efda; font-size: 12px; opacity: 0; transition: .22s ease; pointer-events: none; white-space: nowrap; }
     .toast.show { transform: translate(-50%, 0); opacity: 1; }
+    .ring-panel { position: absolute; right: 14px; bottom: 14px; width: min(290px, calc(100% - 28px)); padding: 11px 13px; border: 1px solid #d6e8d23a; border-radius: 12px; background: #101a2be8; box-shadow: 0 8px 26px #0005; backdrop-filter: blur(9px); display: none; }
+    .ring-panel.visible { display: block; }
+    .ring-heading { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 7px; }
+    .ring-heading strong { font: 15px Georgia, serif; }
+    .ring-heading span, .ring-hint { color: #aab9b6; font-size: 9px; }
+    .ring-row { display: grid; grid-template-columns: 1fr 54px 58px; gap: 7px; align-items: center; padding: 5px 0; border-top: 1px solid #ffffff12; color: #dce5d8; font-size: 10px; }
+    .ring-row { cursor: pointer; }
+    .ring-row.selected { color: #fff0c4; }
+    .ring-angle { text-align: right; font: 11px ui-monospace, monospace; }
+    .ring-status { color: #d9ad6c; font-size: 9px; text-align: right; }
+    .ring-status.aligned { color: #9ce4b5; }
+    .ring-controls { display: flex; gap: 6px; margin-top: 8px; }
+    .ring-controls button { flex: 1; padding: 6px 8px; border: 1px solid #ffffff26; border-radius: 7px; color: #f2eedf; background: #ffffff0b; font: inherit; font-size: 10px; cursor: pointer; }
+    .ring-controls button:hover { background: #ffffff1b; }
+    .ring-hint { margin: 7px 0 0; }
     .bottomline { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 12px 3px 0; color: #a8b2bc; font-size: 11px; }
     .keys { display: flex; align-items: center; gap: 6px; }
     kbd { min-width: 22px; padding: 4px 6px; border: 1px solid #ffffff2b; border-bottom-width: 2px; border-radius: 5px; color: #e7e7dc; background: #ffffff0b; font: 10px ui-monospace, monospace; text-align: center; }
@@ -47,6 +62,12 @@
         <div class="panel"><span class="panel-label">Your task</span><span class="objective" id="objective">Open the three sluice gates</span></div>
         <div class="panel"><span class="panel-label">Waterways</span><div class="gate-readout"><span class="pip" id="pip0"></span><span class="pip" id="pip1"></span><span class="pip" id="pip2"></span><span id="gate-count">0 / 3</span></div></div>
       </div>
+      <div class="ring-panel" id="ring-panel" aria-live="polite">
+        <div class="ring-heading"><strong>Astrolabe rings</strong><span id="ring-progress">0 / 3 aligned</span></div>
+        <div id="ring-rows"></div>
+        <div class="ring-controls"><button type="button" data-ring-step="-1" aria-label="Rotate selected ring counterclockwise">↶ Turn −15°</button><button type="button" data-ring-step="1" aria-label="Rotate selected ring clockwise">Turn +15° ↷</button></div>
+        <p class="ring-hint">1–3 select · Q / E turn · align the marks</p>
+      </div>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </section>
     <footer class="bottomline"><span>Wander the terraces. Listen for the water.</span><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <kbd>E</kbd> interact</span><button class="restart" id="restart" type="button">Restart journey</button></footer>
@@ -67,8 +88,13 @@
     { x: 1290, y: 505, open: false, name: 'Moon sluice' }
   ];
   const altar = { x: 1450, y: 365 };
+  const rings = [
+    { name: 'Inner · lunar', angle: 30, target: 90, visual: 30, radius: 34 },
+    { name: 'Middle · tide', angle: 150, target: 210, visual: 150, radius: 49 },
+    { name: 'Outer · season', angle: 240, target: 300, visual: 240, radius: 64 }
+  ];
   const keys = new Set();
-  let lastTime = 0, time = 0, toastTimer = 0, won = false;
+  let lastTime = 0, time = 0, toastTimer = 0, won = false, ringMode = false, selectedRing = 0;
   let stars = [];
   let dpr = 1, viewW = 0, viewH = 0;
 
@@ -181,21 +207,65 @@
   }
   function drawAstrolabe() {
     const x = altar.x, y = altar.y;
-    const active = won;
+    const active = won || ringMode;
     const glow = ctx.createRadialGradient(x, y, 5, x, y, active ? 145 : 95);
     glow.addColorStop(0, active ? '#f5d89466' : '#9dd2c62c'); glow.addColorStop(1, '#a9d8ca00'); ctx.fillStyle = glow; ctx.fillRect(x - 150, y - 150, 300, 300);
     // stepped pedestal
     path([[x-66,y+77],[x-54,y+35],[x+54,y+35],[x+66,y+77]], '#5b594b', '#a69a73');
     path([[x-47,y+35],[x-38,y+12],[x+38,y+12],[x+47,y+35]], '#77725a', '#c2b17c');
     ctx.save(); ctx.translate(x, y - 30); ctx.rotate(time * (active ? .25 : .09));
-    ctx.strokeStyle = active ? '#ffe4a3' : '#d5c58b'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 57, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = 2; ctx.strokeStyle = '#a9d1c2'; ctx.beginPath(); ctx.arc(0, 0, 44, .1, Math.PI * 1.9); ctx.stroke();
-    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; ctx.save(); ctx.rotate(a); ctx.strokeStyle = '#d9cc9d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -49); ctx.lineTo(0, -56); ctx.stroke(); ctx.restore(); }
+    for (let i = 0; i < rings.length; i++) {
+      const ring = rings[i], aligned = ringAligned(ring), color = aligned ? '#9ce4b5' : (i === selectedRing && ringMode ? '#ffe1a0' : '#d5c58b');
+      ctx.save(); ctx.rotate(ring.visual * Math.PI / 180);
+      ctx.strokeStyle = color; ctx.globalAlpha = aligned ? .95 : .82; ctx.lineWidth = i === selectedRing && ringMode ? 3.5 : 2.5;
+      ctx.beginPath(); ctx.ellipse(0, 0, ring.radius, ring.radius * .58, 0, 0, Math.PI * 2); ctx.stroke();
+      // The moving bead rides the tilting ring; the target diamond stays fixed.
+      ctx.fillStyle = aligned ? '#9ce4b5' : '#e5ae64'; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 9;
+      ctx.beginPath(); ctx.arc(0, -ring.radius * .58, 4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.restore();
+      const targetRad = ring.target * Math.PI / 180;
+      const tx = Math.sin(targetRad) * ring.radius, ty = -Math.cos(targetRad) * ring.radius * .58;
+      ctx.fillStyle = '#f4f0dc'; ctx.beginPath(); ctx.moveTo(tx, ty - 4); ctx.lineTo(tx + 4, ty); ctx.lineTo(tx, ty + 4); ctx.lineTo(tx - 4, ty); ctx.closePath(); ctx.fill();
+    }
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; ctx.save(); ctx.rotate(a); ctx.strokeStyle = '#d9cc9d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -72); ctx.lineTo(0, -78); ctx.stroke(); ctx.restore(); }
     ctx.restore();
     ctx.strokeStyle = '#e0c77e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y - 81); ctx.lineTo(x + 1, y + 19); ctx.moveTo(x - 43, y - 20); ctx.lineTo(x + 42, y - 20); ctx.stroke();
     ctx.fillStyle = active ? '#fff1ba' : '#9ec8bc'; ctx.beginPath(); ctx.arc(x, y - 30, 7, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#f1e5c4'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('THE MONSOON ASTROLABE', x, y + 101);
-    if (near(player, altar, 95)) prompt(gates.every(g => g.open) ? (won ? 'THE SKY IS ALIGNED' : 'E  AWAKEN ASTROLABE') : 'OPEN EVERY GATE FIRST', x, y + 127);
+    if (near(player, altar, 95)) prompt(won ? 'THE SKY IS ALIGNED' : ringMode ? 'Q / E  TURN SELECTED RING' : gates.every(g => g.open) ? 'E  ADJUST THE THREE RINGS' : 'OPEN EVERY GATE FIRST', x, y + 127);
+  }
+  function ringAligned(ring) {
+    const difference = Math.abs(((ring.angle - ring.target + 540) % 360) - 180);
+    return difference <= 4;
+  }
+  function updateRingPanel() {
+    const panel = document.getElementById('ring-panel');
+    const rows = document.getElementById('ring-rows');
+    const alignedCount = rings.filter(ringAligned).length;
+    panel.classList.toggle('visible', ringMode || won);
+    document.getElementById('ring-progress').textContent = `${alignedCount} / 3 aligned`;
+    rows.innerHTML = rings.map((ring, index) => {
+      const aligned = ringAligned(ring);
+      return `<div class="ring-row${index === selectedRing ? ' selected' : ''}" data-ring-select="${index}" role="button" tabindex="0" aria-label="Select ${ring.name}, currently ${Math.round(ring.angle)} degrees"><span>${index + 1}. ${ring.name}</span><span class="ring-angle">${Math.round(ring.angle)}°</span><span class="ring-status${aligned ? ' aligned' : ''}">${aligned ? 'ALIGNED' : 'SEEKING'}</span></div>`;
+    }).join('');
+    rows.querySelectorAll('[data-ring-select]').forEach(row => {
+      const select = () => { if (!ringMode || won) return; selectedRing = Number(row.dataset.ringSelect); updateRingPanel(); };
+      row.addEventListener('click', select);
+      row.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(); } });
+    });
+    document.querySelectorAll('[data-ring-step]').forEach(button => { button.disabled = !ringMode || won; });
+  }
+  function rotateRing(direction) {
+    if (!ringMode || won) return;
+    const ring = rings[selectedRing];
+    ring.angle = (ring.angle + direction * 15 + 360) % 360;
+    updateRingPanel();
+    const alignedCount = rings.filter(ringAligned).length;
+    if (alignedCount === 3) {
+      won = true; ringMode = false; say('Perfect alignment! The monsoon astrolabe awakens.'); updateHud(); updateRingPanel();
+    } else {
+      say(ringAligned(ring) ? `${ring.name} aligned. ${alignedCount} of 3 rings tuned.` : `${ring.name}: ${Math.round(ring.angle)}° — target ${ring.target}°.`);
+    }
   }
   function near(a, b, d) { return Math.hypot(a.x - b.x, a.y - b.y) < d; }
   function prompt(text, x, y) {
@@ -219,25 +289,26 @@
     const n = gates.filter(g => g.open).length;
     gateCount.textContent = `${n} / 3`;
     gates.forEach((g, i) => document.getElementById(`pip${i}`).classList.toggle('open', g.open));
-    objective.textContent = won ? 'The monsoon remembers' : n === 3 ? 'Reach the astrolabe' : 'Open the three sluice gates';
+    objective.textContent = won ? 'The monsoon remembers' : ringMode ? 'Align all three astrolabe rings' : n === 3 ? 'Reach the astrolabe' : 'Open the three sluice gates';
   }
   function say(message) {
     toast.textContent = message; toast.classList.add('show'); toastTimer = 2.4;
   }
   function interact() {
     if (won) { say('The stars are keeping watch.'); return; }
+    if (ringMode) { rotateRing(1); return; }
     const gate = gates.find(g => near(player, g, 66));
     if (gate) {
       gate.open = !gate.open; say(`${gate.name} ${gate.open ? 'opened — water is moving' : 'closed'}.`); updateHud(); return;
     }
     if (near(player, altar, 98)) {
-      if (gates.every(g => g.open)) { won = true; say('The astrolabe turns. The terraces shine.'); updateHud(); }
+      if (gates.every(g => g.open)) { ringMode = true; selectedRing = 0; updateHud(); updateRingPanel(); say('Choose a ring with 1–3. Turn it with Q / E.'); }
       else say('The astrolabe needs all three waterways.');
       return;
     }
     say('Nothing nearby answers. Follow the water channels.');
   }
-  function reset() { player.x = 150; player.y = 655; gates.forEach(g => g.open = false); won = false; updateHud(); say('A new night begins.'); }
+  function reset() { player.x = 150; player.y = 655; gates.forEach(g => g.open = false); rings.forEach(ring => { ring.angle = ring.visual = (ring.target + 300) % 360; }); won = false; ringMode = false; selectedRing = 0; updateHud(); updateRingPanel(); say('A new night begins.'); }
   function frame(now) {
     const dt = Math.min((now - lastTime) / 1000 || 0, .04); lastTime = now; time += dt;
     if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) toast.classList.remove('show'); }
@@ -247,6 +318,11 @@
     if (keys.has('ArrowUp') || keys.has('w') || keys.has('W')) dy--;
     if (keys.has('ArrowDown') || keys.has('s') || keys.has('S')) dy++;
     const mag = Math.hypot(dx, dy) || 1; player.moving = !!(dx || dy);
+    for (const ring of rings) {
+      const delta = ((ring.angle - ring.visual + 540) % 360) - 180;
+      ring.visual = (ring.visual + delta * Math.min(1, dt * 8) + 360) % 360;
+      if (Math.abs(delta) < .05) ring.visual = ring.angle;
+    }
     const speed = 190; player.x = Math.max(30, Math.min(W - 30, player.x + dx / mag * speed * dt)); player.y = Math.max(360, Math.min(H - 26, player.y + dy / mag * speed * dt));
     if (dx) player.facing = Math.sign(dx);
     const cameraX = Math.max(0, Math.min(W - viewW, player.x - viewW / 2));
@@ -258,12 +334,15 @@
   window.addEventListener('keydown', e => {
     if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
     if ((e.key === 'e' || e.key === 'E') && !e.repeat) interact();
+    if ((e.key === 'q' || e.key === 'Q') && !e.repeat) rotateRing(-1);
+    if (/^[1-3]$/.test(e.key) && ringMode) { selectedRing = Number(e.key) - 1; updateRingPanel(); }
     if (e.key === 'r' || e.key === 'R') reset();
     keys.add(e.key);
   });
   window.addEventListener('keyup', e => keys.delete(e.key));
   window.addEventListener('blur', () => keys.clear());
   document.getElementById('restart').addEventListener('click', reset);
+  document.querySelectorAll('[data-ring-step]').forEach(button => button.addEventListener('click', () => rotateRing(Number(button.dataset.ringStep))));
   document.querySelectorAll('.mobile-controls button').forEach(button => {
     const key = button.dataset.key;
     if (key) {
