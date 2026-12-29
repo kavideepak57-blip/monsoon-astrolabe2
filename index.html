@@ -143,7 +143,8 @@
         </div>
         <div class="sluice-controls" id="sluice-controls"></div></div>
       </div>
-      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button></div>
+      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button><button type="button" id="start-phase13">Play Phase 13</button></div>
+      <div class="dawn-hud" id="storm-hud" style="top:150px;display:none;text-align:right;"><span class="panel-label">Storm intensity</span><span class="dawn-hud-time" id="storm-intensity-val" style="color:#9dd2ff;font-size:15px;">HIGH · 72%</span></div>
       <div class="split-lane-panel" id="split-lane-panel" aria-live="polite">
         <div class="triangulation-heading"><strong>Split-Lane Control</strong><span class="dawn-time" id="split-lane-hint">Tab / Click lane · Q/E turn</span></div>
         <div id="resource-hud" style="display:none;margin-top:6px;padding:6px 8px;border-radius:7px;background:#ffffff0a;font:10px ui-monospace,monospace;color:#dce5d8;"></div>
@@ -201,6 +202,7 @@
   let phase = 7, level3Unlocked = false;
   let activeLane = 0, activeStarTarget = 0, dualTriAnim = 0;
   let sharedWaterSupply = 100, waterConsumption = 0, overflowWarned11 = false;
+  let stormIntensity = 0.72, thunderFlash = 0, rapidRiseWarned = false;
   const phase11Targets = [{ low: 45, high: 75 }, { low: 30, high: 60 }];
   const phase10Sets = [
     { label: 'Star 1 · Primary', stars: [{ name: 'Nila', target: 120, altitude: 32, angle: 30 }, { name: 'Agni', target: 240, altitude: 48, angle: 150 }] },
@@ -318,6 +320,7 @@
     if (phase === 8) drawHillsideChannels();
     if (phase === 9 || phase === 10 || phase === 11 || phase === 12) drawSplitLaneDivider();
     if (phase === 12) drawPhase12Channels();
+    if (phase === 13) drawStormEffects();
     if ((phase === 10 || phase === 11 || phase === 12) && dualTriAnim > 0) drawDualTriangulationBurst();
     terrace(555, 690, 1670, '#61745a', true);
     terrace(640, -20, 1180, '#586f55', true);
@@ -585,10 +588,10 @@
   }
   window.addEventListener('keydown', e => {
     if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
-    if (e.key === 'Tab' && (phase === 9 || phase === 10 || phase === 11 || phase === 12)) { e.preventDefault(); activeLane = 1 - activeLane; renderSplitLanePanel(); return; }
-    if ((e.key === 's' || e.key === 'S') && (phase === 10 || phase === 11 || phase === 12) && !e.repeat) { activeStarTarget = 1 - activeStarTarget; renderSplitLanePanel(); return; }
-    if ((e.key === 'e' || e.key === 'E') && !e.repeat) { if (phase === 9 || phase === 10 || phase === 11 || phase === 12) { rotateActiveLane(1); return; } interact(); }
-    if ((e.key === 'q' || e.key === 'Q') && !e.repeat) { if (phase === 9 || phase === 10 || phase === 11 || phase === 12) { rotateActiveLane(-1); return; } rotateRing(-1); }
+    if (e.key === 'Tab' && (phase === 9 || phase === 10 || phase === 11 || phase === 12 || phase === 13)) { e.preventDefault(); activeLane = 1 - activeLane; renderSplitLanePanel(); return; }
+    if ((e.key === 's' || e.key === 'S') && (phase === 10 || phase === 11 || phase === 12 || phase === 13) && !e.repeat) { activeStarTarget = 1 - activeStarTarget; renderSplitLanePanel(); return; }
+    if ((e.key === 'e' || e.key === 'E') && !e.repeat) { if (phase === 9 || phase === 10 || phase === 11 || phase === 12 || phase === 13) { rotateActiveLane(1); return; } interact(); }
+    if ((e.key === 'q' || e.key === 'Q') && !e.repeat) { if (phase === 9 || phase === 10 || phase === 11 || phase === 12 || phase === 13) { rotateActiveLane(-1); return; } rotateRing(-1); }
     if (/^[1-3]$/.test(e.key) && ringMode) { selectedRing = Number(e.key) - 1; updateRingPanel(); }
     if (e.key === 'r' || e.key === 'R') reset();
     keys.add(e.key);
@@ -601,6 +604,46 @@
   document.getElementById('start-phase10').addEventListener('click', startPhase10);
   document.getElementById('start-phase11').addEventListener('click', startPhase11);
   document.getElementById('start-phase12').addEventListener('click', startPhase12);
+  document.getElementById('start-phase13').addEventListener('click', startPhase13);
+  function drawStormEffects() {
+    ctx.save();
+    // Dark storm clouds
+    ctx.fillStyle = 'rgba(12, 20, 34, 0.72)';
+    for (let i = 0; i < 6; i++) {
+      const cx = ((i * 290 + time * 18) % (W + 300)) - 150;
+      ctx.beginPath(); ctx.ellipse(cx, 70 + (i % 2) * 35, 190, 56, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // Animated rainfall
+    const drops = Math.round(65 + stormIntensity * 60);
+    ctx.strokeStyle = 'rgba(195, 224, 240, 0.42)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let i = 0; i < drops; i++) {
+      const rx = ((i * 73 + time * 260) % W);
+      const ry = ((i * 97 + time * (520 + stormIntensity * 240)) % H);
+      ctx.moveTo(rx, ry); ctx.lineTo(rx - 8, ry + 20);
+      if (ry > 540 && i % 4 === 0) { ctx.moveTo(rx - 4, ry + 20); ctx.lineTo(rx + 4, ry + 16); }
+    }
+    ctx.stroke();
+    // Thunder flash overlay
+    if (thunderFlash > 0) {
+      ctx.fillStyle = `rgba(225, 240, 255, ${thunderFlash * 0.45})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.restore();
+  }
+  function startPhase13() {
+    phase = 13; DAWN_LIMIT = 90; dawnRemaining = DAWN_LIMIT; dawnWarningShown = false; dawnCriticalShown = false; dawnFinalShown = false;
+    won = false; ringMode = false; missionFailed = false; activeLane = 0; activeStarTarget = 0; dualTriAnim = 0;
+    stormIntensity = 0.72; thunderFlash = 0; rapidRiseWarned = false;
+    splitLanes[0].level = 54; splitLanes[0].gateOpen = false;
+    splitLanes[1].level = 46; splitLanes[1].gateOpen = false;
+    document.getElementById('storm-hud').style.display = 'block';
+    document.getElementById('level-unlock').classList.remove('visible');
+    objective.textContent = 'Phase 13 · Survive storm & align stars';
+    renderSplitLanePanel(); updateHud(); updateDawnHud('Storm mission');
+    say('Phase 13 · Monsoon Storm! Keep water safe while aligning the star bearings.');
+  }
   function drawPhase12Channels() {
     ctx.save();
     ctx.strokeStyle = 'rgba(136, 206, 198, 0.48)';
@@ -642,7 +685,7 @@
     const resHud = document.getElementById('resource-hud');
     const hint = document.getElementById('split-lane-hint');
     if (!panel || !grid) return;
-    const isDual = phase === 9 || phase === 10 || phase === 11 || phase === 12;
+    const isDual = phase === 9 || phase === 10 || phase === 11 || phase === 12 || phase === 13;
     panel.classList.toggle('visible', isDual);
     if (!isDual) return;
     if (resHud) {
@@ -901,7 +944,27 @@
     }
     updateDawnHud();
     updateWater(dt);
-    if ((phase === 9 || phase === 10 || phase === 11 || phase === 12) && !won) {
+    if ((phase === 9 || phase === 10 || phase === 11 || phase === 12 || phase === 13) && !won) {
+      if (phase === 13) {
+        stormIntensity = 0.65 + 0.3 * Math.abs(Math.sin(time * 0.45));
+        if (Math.random() < dt * 0.22) thunderFlash = 1;
+        thunderFlash = Math.max(0, thunderFlash - dt * 2.8);
+        const sVal = document.getElementById('storm-intensity-val');
+        if (sVal) {
+          const pct = Math.round(stormIntensity * 100);
+          sVal.textContent = `${pct >= 80 ? 'SEVERE' : 'HIGH'} · ${pct}%`;
+          sVal.style.color = pct >= 80 ? '#ff9e7d' : '#9dd2ff';
+        }
+        splitLanes.forEach(lane => {
+          lane.level += dt * (1.2 + stormIntensity * 1.1);
+          if (lane.gateOpen) lane.level -= dt * 2.4;
+          lane.level = Math.max(8, Math.min(100, lane.level));
+        });
+        const rising = splitLanes.find(l => l.level >= 76);
+        if (rising && !rapidRiseWarned) { say(`STORM WARNING · ${rising.name} rising rapidly! Open its sluice.`); rapidRiseWarned = true; }
+        else if (!rising) rapidRiseWarned = false;
+        renderSplitLanePanel();
+      } else {
       if (phase === 10 || phase === 11 || phase === 12) {
         dawnRemaining = Math.max(0, dawnRemaining - dt);
         if (dawnRemaining <= 0) {
@@ -932,6 +995,7 @@
         });
       }
       renderSplitLanePanel();
+      }
     }
     updatePhaseMetrics();
     requestAnimationFrame(update);
