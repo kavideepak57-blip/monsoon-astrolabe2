@@ -88,6 +88,16 @@
     .dawn-progress-fill { height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, #f1d18b, #9ce4b5); transition: width .2s linear, background .2s ease; }
     .dawn-hud.warning .dawn-progress-fill { background: linear-gradient(90deg, #ed8272, #f1d18b); }
     .dawn-hud.critical .dawn-progress-fill { background: linear-gradient(90deg, #ff5f5f, #ff9e7d); }
+    .phase-metrics { position: absolute; left: 14px; top: 76px; min-width: 210px; padding: 9px 12px; border: 1px solid #d6e8d23a; border-radius: 11px; background: #101a2bcc; backdrop-filter: blur(8px); display: none; }
+    .phase-metrics.visible { display: block; }
+    .metric-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 4px; font-size: 10px; color: #cbd9d4; }
+    .metric-row strong { font: 700 11px ui-monospace, monospace; color: #f1d18b; }
+    .metric-row strong.good { color: #9ce4b5; }
+    .metric-row strong.warn { color: #ff9e7d; }
+    .sluice-controls { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+    .sluice-btn { flex: 1 1 46%; padding: 4px 6px; border: 1px solid #ffffff24; border-radius: 6px; background: #ffffff0a; color: #dce5d8; font: 9px ui-monospace, monospace; cursor: pointer; }
+    .sluice-btn.open { border-color: #9ce4b588; background: #204b39cc; color: #dff7df; }
+    .level-unlock button { margin-left: 8px; padding: 4px 9px; border: 1px solid #a9e2bd88; border-radius: 999px; background: #25573f; color: #effbe8; font: 10px system-ui; cursor: pointer; pointer-events: auto; }
     @keyframes dawn-pulse { from { box-shadow: 0 0 8px #ed827233; } to { box-shadow: 0 0 24px #ed8272aa; } }
   </style>
 </head>
@@ -118,9 +128,16 @@
           <div class="water-row"><span>Upper</span><div class="water-track"><div class="water-fill" id="water-0"></div></div><span id="water-value-0">54%</span></div>
           <div class="water-row"><span>Reed</span><div class="water-track"><div class="water-fill" id="water-1"></div></div><span id="water-value-1">48%</span></div>
           <div class="water-row"><span>Moon</span><div class="water-track"><div class="water-fill" id="water-2"></div></div><span id="water-value-2">43%</span></div>
-        </div></div>
+        </div>
+        <div class="sluice-controls" id="sluice-controls"></div></div>
       </div>
-      <div class="level-unlock" id="level-unlock" role="status">✓ Tutorial complete · Level 2 unlocked</div>
+      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button></div>
+      <div class="phase-metrics" id="phase-metrics" aria-live="polite">
+        <span class="panel-label" id="phase-badge">Phase 8 · Gravity Final</span>
+        <div class="metric-row"><span>Water stability</span><strong id="metric-stability">100%</strong></div>
+        <div class="metric-row"><span>Alignment accuracy</span><strong id="metric-accuracy">0%</strong></div>
+        <div class="metric-row"><span>Remaining time</span><strong id="metric-time">01:15</strong></div>
+      </div>
       <div class="gravity-panel">
         <div class="gravity-heading"><strong>Gravity flow</strong><span class="gravity-action" id="gravity-action">Action 0 / 5</span></div>
         <div class="gravity-compass" id="gravity-compass">
@@ -162,7 +179,8 @@
     { name: 'Soma', ring: 'Outer', x: 1375, y: 230, bearing: 300, color: '#d9d1ff' }
   ];
   const keys = new Set();
-  const DAWN_LIMIT = 90;
+  let DAWN_LIMIT = 90;
+  let phase = 7, level3Unlocked = false;
   let lastTime = 0, time = 0, toastTimer = 0, won = false, ringMode = false, selectedRing = 0, missionFailed = false;
   let stars = [];
   let dpr = 1, viewW = 0, viewH = 0;
@@ -268,6 +286,7 @@
   function drawLandscape() {
     // Layered rice paddies and their stepped earth banks
     terrace(490, -50, 900, '#526b59', true);
+    if (phase === 8) drawHillsideChannels();
     terrace(555, 690, 1670, '#61745a', true);
     terrace(640, -20, 1180, '#586f55', true);
     terrace(712, 840, 1720, '#5e7151', true);
@@ -381,10 +400,20 @@
         say(overflow ? 'Stars aligned, but an overflow blocked the ritual. Close sluices and lower water.' : 'Stars aligned, but terrace levels must stay between 35% and 75%.');
         updateHud(); updateRingPanel();
       } else {
-        won = true; ringMode = false; levelUnlocked = true;
-        say('Triangulation complete with safe waters! Monsoon reward earned · Level 2 unlocked.');
+        won = true; ringMode = false;
+        if (phase === 8) {
+          level3Unlocked = true;
+          document.getElementById('level-unlock-text').textContent = '✓ Phase 8 complete · Level 3 unlocked';
+          document.getElementById('start-phase8').style.display = 'none';
+          say('Gravity Final Challenge complete! Level 3 unlocked.');
+        } else {
+          levelUnlocked = true;
+          document.getElementById('level-unlock-text').textContent = '✓ Phase 7 complete · Level 2 unlocked';
+          document.getElementById('start-phase8').style.display = 'inline-block';
+          say('Triangulation complete with safe waters! Monsoon reward earned · Level 2 unlocked.');
+        }
         document.getElementById('level-unlock').classList.add('visible');
-        updateHud(); updateRingPanel();
+        updateHud(); updateRingPanel(); updatePhaseMetrics();
       }
     } else {
       say(ringAligned(ring) ? `${ring.name} aligned. ${alignedCount} of 3 rings tuned.` : `${ring.name}: ${Math.round(ring.angle)}° — target ${ring.target}°.`);
@@ -533,6 +562,67 @@
   window.addEventListener('keyup', e => keys.delete(e.key));
   window.addEventListener('blur', () => keys.clear());
   document.getElementById('restart').addEventListener('click', reset);
+  document.getElementById('start-phase8').addEventListener('click', startPhase8);
+  function drawHillsideChannels() {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(136, 206, 198, 0.52)';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    [[485, 555, 700, 495], [700, 495, 915, 655], [700, 495, 1290, 505], [915, 655, 1290, 505]].forEach(([x1, y1, x2, y2]) => {
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 - 22, x2, y2); ctx.stroke();
+    });
+    ctx.restore();
+  }
+  function renderSluiceControls() {
+    const box = document.getElementById('sluice-controls');
+    if (!box) return;
+    box.innerHTML = gates.map((g, i) => `<button type="button" class="sluice-btn${g.open ? ' open' : ''}" data-sluice-idx="${i}">${g.name.replace(' sluice', '')}: ${g.open ? 'OPEN' : 'SHUT'}</button>`).join('');
+    box.querySelectorAll('[data-sluice-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (won) return;
+        const g = gates[Number(btn.dataset.sluiceIdx)];
+        g.open = !g.open;
+        completePlayerAction();
+        say(`${g.name} ${g.open ? 'opened — water is moving' : 'closed'}.`);
+        updateHud(); updateWaterHud(); renderSluiceControls();
+      });
+    });
+  }
+  function updatePhaseMetrics() {
+    const panel = document.getElementById('phase-metrics');
+    if (!panel) return;
+    panel.classList.toggle('visible', phase === 8);
+    if (phase !== 8) return;
+    const stableCount = terraces.filter(t => t.level >= t.targetLow && t.level <= t.targetHigh).length;
+    const stability = Math.round((stableCount / terraces.length) * 100);
+    const totalError = rings.reduce((sum, r) => sum + Math.abs(angleDifference(r.angle, r.target)), 0);
+    const accuracy = Math.max(0, Math.round(100 - (totalError / (180 * 3)) * 100));
+    const totalSec = Math.max(0, Math.ceil(dawnRemaining));
+    const timeText = `${String(Math.floor(totalSec / 60)).padStart(2, '0')}:${String(totalSec % 60).padStart(2, '0')}`;
+    const stabEl = document.getElementById('metric-stability');
+    const accEl = document.getElementById('metric-accuracy');
+    stabEl.textContent = `${stability}%`;
+    stabEl.className = stability === 100 ? 'good' : 'warn';
+    accEl.textContent = `${accuracy}%`;
+    accEl.className = accuracy >= 95 ? 'good' : '';
+    document.getElementById('metric-time').textContent = timeText;
+  }
+  function startPhase8() {
+    phase = 8; DAWN_LIMIT = 75;
+    if (gates.length < 4) gates.push({ x: 700, y: 495, open: false, name: 'Hillside sluice' });
+    gates.forEach(g => g.open = false);
+    const targets = [105, 225, 315];
+    rings.forEach((ring, i) => { ring.target = targets[i]; ring.bearing = targets[i]; ring.angle = ring.visual = (targets[i] + 285) % 360; });
+    terraces.forEach((t, i) => t.level = [58, 49, 44][i]);
+    player.x = 150; player.y = 655;
+    won = false; ringMode = false; missionFailed = false;
+    dawnRemaining = DAWN_LIMIT; dawnWarningShown = false; dawnCriticalShown = false; dawnFinalShown = false;
+    playerActions = 0; gravityIndex = 2; gravityVisualAngle = 180; gravityTargetAngle = 180;
+    document.getElementById('level-unlock').classList.remove('visible');
+    updateHud(); updateRingPanel(); updateGravityHud(); updateWaterHud(); updateDawnHud('Phase 8 ready'); renderSluiceControls(); updatePhaseMetrics();
+    say('Phase 8 · Gravity Final Challenge! Open all 4 sluices & align new bearings in 01:15.');
+  }
+  renderSluiceControls();
   document.querySelectorAll('[data-ring-step]').forEach(button => button.addEventListener('click', () => rotateRing(Number(button.dataset.ringStep))));
   document.querySelectorAll('.mobile-controls button').forEach(button => {
     const key = button.dataset.key;
@@ -570,6 +660,7 @@
     }
     updateDawnHud();
     updateWater(dt);
+    updatePhaseMetrics();
     requestAnimationFrame(update);
   }
 
