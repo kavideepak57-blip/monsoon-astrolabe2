@@ -59,6 +59,15 @@
     .tri-delta { text-align: right; color: #d9ad6c; }
     .tri-delta.aligned { color: #9ce4b5; }
     @media (max-width: 650px) { body { padding: 12px; } .top-note { display: none; } .hud { inset: 8px; } .panel { padding: 7px 9px; } .objective { font-size: 12px; } .gate-readout { gap: 5px; font-size: 9px; } .panel-label { font-size: 8px; } .bottomline { font-size: 10px; } .keys { display: none; } .mobile-controls { display: flex; } .toast { bottom: 42px; font-size: 10px; } }
+    .water-panel { min-width: 218px; }
+    .water-meters { display: grid; gap: 5px; }
+    .water-row { display: grid; grid-template-columns: 58px 1fr 34px; gap: 6px; align-items: center; color: #ccdad5; font-size: 9px; }
+    .water-track { height: 7px; overflow: hidden; border-radius: 999px; background: #080f18a8; box-shadow: 0 0 0 1px #ffffff12 inset; }
+    .water-fill { height: 100%; width: 0%; border-radius: inherit; background: linear-gradient(90deg, #66aeb1, #a5d6c0); transition: width .25s ease, background .25s ease; }
+    .water-fill.warning { background: linear-gradient(90deg, #d9b66d, #ed8272); box-shadow: 0 0 8px #e58a6b88; }
+    .water-row span:last-child { text-align: right; font: 9px ui-monospace, monospace; }
+    .level-unlock { position: absolute; left: 50%; top: 78px; transform: translate(-50%, -8px); padding: 9px 14px; border: 1px solid #a9e2bd66; border-radius: 999px; background: #163426e8; color: #dff7df; font-size: 11px; opacity: 0; pointer-events: none; transition: .3s ease; }
+    .level-unlock.visible { opacity: 1; transform: translate(-50%, 0); }
   </style>
 </head>
 <body>
@@ -71,7 +80,7 @@
       <canvas id="game" aria-label="Explore moonlit rice terraces, open the sluice gates, and activate the astrolabe"></canvas>
       <div class="hud">
         <div class="panel"><span class="panel-label">Your task</span><span class="objective" id="objective">Open the three sluice gates</span></div>
-        <div class="panel"><span class="panel-label">Waterways</span><div class="gate-readout"><span class="pip" id="pip0"></span><span class="pip" id="pip1"></span><span class="pip" id="pip2"></span><span id="gate-count">0 / 3</span></div></div>
+        <div class="panel"><span class="panel-label">Waterways</span><div class="gate-readout"><span class="pip" id="pip0"></span><span class="pip" id="pip1"></span><span class="pip" id="pip2"></span><span id="gate-count">0 / 3</div></div>
       </div>
       <div class="ring-panel" id="ring-panel" aria-live="polite">
         <div class="ring-heading"><strong>Astrolabe rings</strong><span id="ring-progress">0 / 3 aligned</span></div>
@@ -84,6 +93,13 @@
         <div id="tri-star-rows"></div>
       </div>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="panel water-panel"><span class="panel-label">Terrace water</span><div class="water-meters" id="water-meters">
+          <div class="water-row"><span>Upper</span><div class="water-track"><div class="water-fill" id="water-0"></div></div><span id="water-value-0">54%</span></div>
+          <div class="water-row"><span>Reed</span><div class="water-track"><div class="water-fill" id="water-1"></div></div><span id="water-value-1">48%</span></div>
+          <div class="water-row"><span>Moon</span><div class="water-track"><div class="water-fill" id="water-2"></div></div><span id="water-value-2">43%</span></div>
+        </div></div>
+      </div>
+      <div class="level-unlock" id="level-unlock" role="status">✓ Tutorial complete · Level 2 unlocked</div>
     </section>
     <footer class="bottomline"><span>Wander the terraces. Listen for the water.</span><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <kbd>E</kbd> use / turn <kbd>Q</kbd> reverse</span><button class="restart" id="restart" type="button">Restart journey</button></footer>
     <div class="mobile-controls" aria-label="Touch controls"><button data-key="ArrowLeft">←</button><button data-key="ArrowUp">↑</button><button data-key="ArrowDown">↓</button><button data-key="ArrowRight">→</button><button data-action="interact">Interact</button></div>
@@ -117,6 +133,12 @@
   let lastTime = 0, time = 0, toastTimer = 0, won = false, ringMode = false, selectedRing = 0;
   let stars = [];
   let dpr = 1, viewW = 0, viewH = 0;
+  const terraces = [
+    { name: 'Upper', level: 54, targetLow: 35, targetHigh: 75 },
+    { name: 'Reed', level: 48, targetLow: 35, targetHigh: 75 },
+    { name: 'Moon', level: 43, targetLow: 35, targetHigh: 75 }
+  ];
+  let levelUnlocked = false, cameraX = 0, cameraY = 0, overflowWarned = false;
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -153,6 +175,20 @@
       if (s.r > 1.5) { ctx.strokeStyle = `rgba(255,241,207,${a * .42})`; ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(s.x - 4, s.y); ctx.lineTo(s.x + 4, s.y); ctx.moveTo(s.x, s.y - 4); ctx.lineTo(s.x, s.y + 4); ctx.stroke(); }
     }
     ctx.globalAlpha = 1;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(193,216,208,.18)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(ringStars[0].x, ringStars[0].y); ctx.lineTo(ringStars[1].x, ringStars[1].y); ctx.lineTo(ringStars[2].x, ringStars[2].y); ctx.closePath(); ctx.stroke();
+    ringStars.forEach((star, index) => {
+      const pulse = 1 + Math.sin(time * 2 + index) * .18;
+      const glow = ctx.createRadialGradient(star.x, star.y, 1, star.x, star.y, 24 * pulse);
+      glow.addColorStop(0, star.color + 'ee'); glow.addColorStop(.25, star.color + '55'); glow.addColorStop(1, star.color + '00');
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(star.x, star.y, 24 * pulse, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff8d8'; ctx.beginPath(); ctx.arc(star.x, star.y, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff4c9b0'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(star.x - 8, star.y); ctx.lineTo(star.x + 8, star.y); ctx.moveTo(star.x, star.y - 8); ctx.lineTo(star.x, star.y + 8); ctx.stroke();
+      ctx.font = 'bold 10px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#f4edcf'; ctx.fillText(star.name, star.x, star.y - 15);
+      ctx.fillStyle = '#b9c8c3'; ctx.fillText(`${star.ring} ring · ${star.bearing}°`, star.x, star.y + 20);
+    });
+    ctx.restore();
     const moon = ctx.createRadialGradient(1220, 174, 4, 1220, 174, 98);
     moon.addColorStop(0, '#f8eac5'); moon.addColorStop(.28, '#e8dcb9'); moon.addColorStop(1, '#e8dcb900');
     ctx.fillStyle = moon; ctx.beginPath(); ctx.arc(1220, 174, 98, 0, Math.PI * 2); ctx.fill();
@@ -268,7 +304,15 @@
     document.getElementById('ring-progress').textContent = `${alignedCount} / 3 aligned`;
     rows.innerHTML = rings.map((ring, index) => {
       const aligned = ringAligned(ring);
-      return `<div class="ring-row${index === selectedRing ? ' selected' : ''}" data-ring-select="${index}" role="button" tabindex="0" aria-label="Select ${ring.name}, currently ${Math.round(ring.angle)} degrees"><span>${index + 1}. ${ring.name}</span><span class="ring-angle">${Math.round(ring.angle)}°</span><span class="ring-status${aligned ? ' aligned' : ''}">${aligned ? 'ALIGNED' : 'SEEKING'}</span></div>`;
+      const difference = angleDifference(ring.angle, ring.target);
+      return `<div class="ring-row${index === selectedRing ? ' selected' : ''}" data-ring-select="${index}" role="button" tabindex="0" aria-label="Select ${ring.name} ring for ${ring.star}, currently ${Math.round(ring.angle)} degrees; required ${ring.target} degrees"><span>${index + 1}. ${ring.star} · ${ring.name}</span><span class="ring-angle">${Math.round(ring.angle)}°</span><span class="ring-status${aligned ? ' aligned' : ''}">${aligned ? 'ALIGNED' : 'Δ ' + (difference > 0 ? '+' : '') + Math.round(difference) + '°'}</span></div>`;
+    }).join('');
+    const triPanel = document.getElementById('triangulation-panel');
+    triPanel.classList.toggle('visible', ringMode || won);
+    document.getElementById('tri-star-rows').innerHTML = rings.map((ring, index) => {
+      const difference = angleDifference(ring.angle, ring.target);
+      const aligned = ringAligned(ring);
+      return `<div class="tri-star-row"><span class="tri-dot${aligned ? ' aligned' : ''}"></span><span>${ringStars[index].name} · ${ring.name}</span><span class="tri-bearing">${ring.target}° target</span><span class="tri-delta${aligned ? ' aligned' : ''}">${aligned ? '0°' : (difference > 0 ? '+' : '') + Math.round(difference) + '°'}</span></div>`;
     }).join('');
     rows.querySelectorAll('[data-ring-select]').forEach(row => {
       const select = () => { if (!ringMode || won) return; selectedRing = Number(row.dataset.ringSelect); updateRingPanel(); };
@@ -284,7 +328,12 @@
     updateRingPanel();
     const alignedCount = rings.filter(ringAligned).length;
     if (alignedCount === 3) {
-      won = true; ringMode = false; say('Perfect alignment! The monsoon astrolabe awakens.'); updateHud(); updateRingPanel();
+      won = true; ringMode = false;
+      const balanced = terraces.every(terrace => terrace.level >= terrace.targetLow && terrace.level <= terrace.targetHigh);
+      levelUnlocked = true;
+      say(balanced ? 'Triangulation complete! Balanced waters earn a monsoon reward · Level 2 unlocked.' : 'Triangulation complete! Level 2 unlocked. Balance the terraces for a better reward next time.');
+      document.getElementById('level-unlock').classList.add('visible');
+      updateHud(); updateRingPanel();
     } else {
       say(ringAligned(ring) ? `${ring.name} aligned. ${alignedCount} of 3 rings tuned.` : `${ring.name}: ${Math.round(ring.angle)}° — target ${ring.target}°.`);
     }
@@ -311,7 +360,7 @@
     const n = gates.filter(g => g.open).length;
     gateCount.textContent = `${n} / 3`;
     gates.forEach((g, i) => document.getElementById(`pip${i}`).classList.toggle('open', g.open));
-    objective.textContent = won ? 'The monsoon remembers' : ringMode ? 'Align all three astrolabe rings' : n === 3 ? 'Reach the astrolabe' : 'Open the three sluice gates';
+    objective.textContent = won ? (levelUnlocked ? 'Level 2 unlocked · Tutorial complete' : 'The monsoon remembers') : ringMode ? 'Triangulate stars · Balance terrace water' : n === 3 ? 'Reach the astrolabe before dawn' : 'Open the three sluice gates';
   }
   function say(message) {
     toast.textContent = message; toast.classList.add('show'); toastTimer = 2.4;
@@ -324,13 +373,46 @@
       gate.open = !gate.open; say(`${gate.name} ${gate.open ? 'opened — water is moving' : 'closed'}.`); updateHud(); return;
     }
     if (near(player, altar, 98)) {
-      if (gates.every(g => g.open)) { ringMode = true; selectedRing = 0; updateHud(); updateRingPanel(); say('Choose a ring with 1–3. Turn it with Q / E.'); }
+      if (gates.every(g => g.open)) { ringMode = true; dawnRemaining = 240; selectedRing = 0; updateHud(); updateRingPanel(); say('Complete the three star bearings before dawn.'); }
       else say('The astrolabe needs all three waterways.');
       return;
     }
     say('Nothing nearby answers. Follow the water channels.');
   }
-  function reset() { player.x = 150; player.y = 655; gates.forEach(g => g.open = false); rings.forEach(ring => { ring.angle = ring.visual = (ring.target + 300) % 360; }); won = false; ringMode = false; selectedRing = 0; updateHud(); updateRingPanel(); say('A new night begins.'); }
+  function reset() { player.x = 150; player.y = 655; gates.forEach(g => g.open = false); terraces.forEach((terrace, index) => terrace.level = [54,48,43][index]); rings.forEach(ring => { ring.angle = ring.visual = (ring.target + 300) % 360; }); won = false; ringMode = false; levelUnlocked = false; dawnRemaining = 240; selectedRing = 0; document.getElementById('level-unlock').classList.remove('visible'); updateHud(); updateRingPanel(); updateWaterHud(); say('A new night begins.'); }
+  function updateWater(dt) {
+    terraces[0].level = Math.min(100, terraces[0].level + dt * .22);
+    if (gates[0].open) {
+      terraces[0].level -= dt * 1.25;
+      terraces[1].level += dt * .95;
+    } else if (terraces[0].level > 76) {
+      terraces[0].level -= dt * .8;
+    }
+    if (gates[1].open) {
+      terraces[1].level -= dt * 1.15;
+      terraces[2].level += dt * 1.05;
+    }
+    if (gates[2].open && terraces[2].level > 20) {
+      terraces[2].level -= dt * 1.1;
+    }
+    for (const terrace of terraces) terrace.level = Math.max(8, Math.min(100, terrace.level));
+    const overflow = terraces.findIndex(terrace => terrace.level >= 86);
+    if (overflow >= 0) {
+      if (!overflowWarned) { say(`Overflow warning: ${terraces[overflow].name} terrace is dangerous!`); overflowWarned = true; }
+    } else {
+      overflowWarned = false;
+    }
+    updateWaterHud();
+  }
+  function updateWaterHud() {
+    terraces.forEach((terrace, index) => {
+      const fill = document.getElementById(`water-${index}`);
+      const value = document.getElementById(`water-value-${index}`);
+      fill.style.width = `${terrace.level}%`;
+      fill.classList.toggle('warning', terrace.level >= 86 || terrace.level <= 20);
+      value.textContent = `${Math.round(terrace.level)}%`;
+    });
+  }
   function frame(now) {
     const dt = Math.min((now - lastTime) / 1000 || 0, .04); lastTime = now; time += dt;
     if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) toast.classList.remove('show'); }
@@ -347,8 +429,8 @@
     }
     const speed = 190; player.x = Math.max(30, Math.min(W - 30, player.x + dx / mag * speed * dt)); player.y = Math.max(360, Math.min(H - 26, player.y + dy / mag * speed * dt));
     if (dx) player.facing = Math.sign(dx);
-    const cameraX = Math.max(0, Math.min(W - viewW, player.x - viewW / 2));
-    const cameraY = Math.max(0, Math.min(H - viewH, player.y - viewH / 2));
+    cameraX = Math.max(0, Math.min(W - viewW, player.x - viewW / 2));
+    cameraY = Math.max(0, Math.min(H - viewH, player.y - viewH / 2));
     ctx.clearRect(0, 0, W, H); ctx.save(); ctx.translate(-cameraX, -cameraY);
     drawSky(); drawLandscape(); gates.forEach(drawGate); drawAstrolabe(); drawPlayer();
     ctx.restore(); requestAnimationFrame(frame);
@@ -364,7 +446,7 @@
   window.addEventListener('keyup', e => keys.delete(e.key));
   window.addEventListener('blur', () => keys.clear());
   document.getElementById('restart').addEventListener('click', reset);
-  document.querySelectorAll('[data_ring_step]').forEach(button => button.addEventListener('click', () => rotateRing(Number(button.dataset.ringStep))));
+  document.querySelectorAll('[data-ring-step]').forEach(button => button.addEventListener('click', () => rotateRing(Number(button.dataset.ringStep))));
   document.querySelectorAll('.mobile-controls button').forEach(button => {
     const key = button.dataset.key;
     if (key) {
@@ -374,10 +456,30 @@
     if (button.dataset.action === 'interact') button.addEventListener('click', interact);
   });
   window.addEventListener('resize', resize);
-  makeStars(); resize(); updateHud(); requestAnimationFrame(frame);
+  makeStars(); resize(); updateHud(); updateWaterHud(); requestAnimationFrame(frame);
   rings.forEach((ring, index) => { ring.star = ringStars[index].name; ring.bearing = ringStars[index].bearing; });
   let dawnRemaining = 240;
+  function update() {
+    const dt = 1 / 60;
+    if (ringMode) {
+      dawnRemaining = Math.max(0, dawnRemaining - dt);
+      const minutes = Math.floor(dawnRemaining / 60); const seconds = Math.ceil(dawnRemaining % 60); const timeLabel = document.getElementById('dawn-time');
+      timeLabel.textContent = dawnRemaining > 0 ? `Before dawn ${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}` : 'Dawn · time expired';
+      if (dawnRemaining <= 0) { ringMode = false; say('Dawn arrived. The stars faded — begin the triangulation again.'); updateHud(); updateRingPanel(); }
+    }
+    updateWater(dt);
+    requestAnimationFrame(update);
+  }
+  requestAnimationFrame(update);
+  canvas.addEventListener('pointerdown', event => {
+    const rect = canvas.getBoundingClientRect();
+    const worldX = ((event.clientX - rect.left) / rect.width) * W + cameraX;
+    const worldY = ((event.clientY - rect.top) / rect.height) * H + cameraY;
+    const gate = gates.find(item => Math.hypot(worldX - item.x, worldY - item.y) < 75);
+    if (gate) {
+      gate.open = !gate.open;
+      say(`${gate.name} ${gate.open ? 'opened — water is moving' : 'closed'}.`);
+      updateHud(); updateWaterHud();
+    }
+  });
 })();
-</script>
-</body>
-</html>
