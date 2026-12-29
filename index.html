@@ -143,8 +143,12 @@
         </div>
         <div class="sluice-controls" id="sluice-controls"></div></div>
       </div>
-      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button><button type="button" id="start-phase13">Play Phase 13</button></div>
+      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button><button type="button" id="start-phase13">Play Phase 13</button><button type="button" id="start-phase14">Play Phase 14</button></div>
       <div class="dawn-hud" id="storm-hud" style="top:150px;display:none;text-align:right;"><span class="panel-label">Storm intensity</span><span class="dawn-hud-time" id="storm-intensity-val" style="color:#9dd2ff;font-size:15px;">HIGH · 72%</span></div>
+      <div class="split-lane-panel" id="emergency-hud" style="top:76px;display:none;" aria-live="polite">
+        <div class="triangulation-heading"><strong>Emergency Sluice Control</strong><span class="dawn-time" id="emergency-timer">Hold 20s</span></div>
+        <div id="emergency-grid" class="split-lane-grid" style="margin-top:6px;"></div>
+      </div>
       <div class="split-lane-panel" id="split-lane-panel" aria-live="polite">
         <div class="triangulation-heading"><strong>Split-Lane Control</strong><span class="dawn-time" id="split-lane-hint">Tab / Click lane · Q/E turn</span></div>
         <div id="resource-hud" style="display:none;margin-top:6px;padding:6px 8px;border-radius:7px;background:#ffffff0a;font:10px ui-monospace,monospace;color:#dce5d8;"></div>
@@ -203,6 +207,13 @@
   let activeLane = 0, activeStarTarget = 0, dualTriAnim = 0;
   let sharedWaterSupply = 100, waterConsumption = 0, overflowWarned11 = false;
   let stormIntensity = 0.72, thunderFlash = 0, rapidRiseWarned = false;
+  let emergencyHold = 0, emergencyWarned = false;
+  const emergencyTerraces = [
+    { name: 'Upper Terrace', level: 68, open: false, inflow: 2.2 },
+    { name: 'Hillside Basin', level: 56, open: false, inflow: 1.6 },
+    { name: 'Reed Channel', level: 50, open: false, inflow: 1.3 },
+    { name: 'Moon Outlet', level: 44, open: false, inflow: 0.9 }
+  ];
   const phase11Targets = [{ low: 45, high: 75 }, { low: 30, high: 60 }];
   const phase10Sets = [
     { label: 'Star 1 · Primary', stars: [{ name: 'Nila', target: 120, altitude: 32, angle: 30 }, { name: 'Agni', target: 240, altitude: 48, angle: 150 }] },
@@ -605,6 +616,43 @@
   document.getElementById('start-phase11').addEventListener('click', startPhase11);
   document.getElementById('start-phase12').addEventListener('click', startPhase12);
   document.getElementById('start-phase13').addEventListener('click', startPhase13);
+  document.getElementById('start-phase14').addEventListener('click', startPhase14);
+  function renderEmergencyHud() {
+    const panel = document.getElementById('emergency-hud');
+    const grid = document.getElementById('emergency-grid');
+    if (!panel || !grid) return;
+    panel.style.display = phase === 14 ? 'block' : 'none';
+    if (phase !== 14) return;
+    const tEl = document.getElementById('emergency-timer');
+    if (tEl) tEl.textContent = `Hold ${Math.max(0, Math.ceil(20 - emergencyHold))}s`;
+    grid.innerHTML = emergencyTerraces.map((t, i) => {
+      const warn = t.level >= 78;
+      return `<div class="lane-card${warn ? ' active' : ''}" style="${warn ? 'border-color:#ff6b6baa;' : ''}">
+        <div class="lane-title"><span>${t.name}</span><span>${Math.round(t.level)}%</span></div>
+        <div class="water-track"><div class="water-fill${warn ? ' warning' : ''}" style="width:${t.level}%"></div></div>
+        <div class="lane-actions"><button type="button" class="${t.open ? 'open' : ''}" data-emg-gate="${i}">${t.open ? 'SLUICE OPEN' : 'SLUICE SHUT'}</button></div>
+      </div>`;
+    }).join('');
+    grid.querySelectorAll('[data-emg-gate]').forEach(btn => btn.addEventListener('click', () => {
+      const t = emergencyTerraces[Number(btn.dataset.emgGate)];
+      t.open = !t.open;
+      say(`${t.name} emergency sluice ${t.open ? 'opened — redirecting excess water' : 'shut'}.`);
+      renderEmergencyHud();
+    }));
+  }
+  function startPhase14() {
+    phase = 14; won = false; ringMode = false; missionFailed = false; emergencyHold = 0; emergencyWarned = false;
+    emergencyTerraces[0].level = 68; emergencyTerraces[0].open = false;
+    emergencyTerraces[1].level = 56; emergencyTerraces[1].open = false;
+    emergencyTerraces[2].level = 50; emergencyTerraces[2].open = false;
+    emergencyTerraces[3].level = 44; emergencyTerraces[3].open = false;
+    document.getElementById('split-lane-panel').classList.remove('visible');
+    document.getElementById('storm-hud').style.display = 'none';
+    document.getElementById('level-unlock').classList.remove('visible');
+    objective.textContent = 'Phase 14 · Prevent overflow for 20s';
+    renderEmergencyHud(); updateHud();
+    say('Phase 14 · Emergency Sluice Control! Redirect excess water to avoid overflow.');
+  }
   function drawStormEffects() {
     ctx.save();
     // Dark storm clouds
@@ -944,6 +992,38 @@
     }
     updateDawnHud();
     updateWater(dt);
+    if (phase === 14 && !won && !missionFailed) {
+      for (let i = 0; i < emergencyTerraces.length; i++) {
+        const t = emergencyTerraces[i];
+        t.level += dt * t.inflow;
+        if (t.open) {
+          t.level -= dt * 3.4;
+          if (i < emergencyTerraces.length - 1) emergencyTerraces[i + 1].level += dt * 1.1;
+        }
+        t.level = Math.max(10, Math.min(100, t.level));
+      }
+      const overflow = emergencyTerraces.find(t => t.level >= 95);
+      const near = emergencyTerraces.find(t => t.level >= 78);
+      if (overflow) {
+        missionFailed = true;
+        say(`OVERFLOW! ${overflow.name} breached. Click Play Phase 14 to retry.`);
+        document.getElementById('level-unlock-text').textContent = 'Overflow breach · Retry Phase 14';
+        document.getElementById('start-phase14').style.display = 'inline-block';
+        document.getElementById('level-unlock').classList.add('visible');
+      } else {
+        if (near && !emergencyWarned) { say(`WARNING · ${near.name} approaching overflow!`); emergencyWarned = true; }
+        else if (!near) emergencyWarned = false;
+        emergencyHold += dt;
+        if (emergencyHold >= 20) {
+          won = true;
+          document.getElementById('level-unlock-text').textContent = '✓ Phase 14 complete · No overflow!';
+          document.getElementById('start-phase14').style.display = 'none';
+          document.getElementById('level-unlock').classList.add('visible');
+          say('Emergency sluice objective complete! All terraces stayed safe.');
+        }
+      }
+      renderEmergencyHud();
+    }
     if ((phase === 9 || phase === 10 || phase === 11 || phase === 12 || phase === 13) && !won) {
       if (phase === 13) {
         stormIntensity = 0.65 + 0.3 * Math.abs(Math.sin(time * 0.45));
