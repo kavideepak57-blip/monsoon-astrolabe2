@@ -143,7 +143,7 @@
         </div>
         <div class="sluice-controls" id="sluice-controls"></div></div>
       </div>
-      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button></div>
+      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button></div>
       <div class="split-lane-panel" id="split-lane-panel" aria-live="polite">
         <div class="triangulation-heading"><strong>Split-Lane Control</strong><span class="dawn-time" id="split-lane-hint">Tab / Click lane · Q/E turn</span></div>
         <div id="resource-hud" style="display:none;margin-top:6px;padding:6px 8px;border-radius:7px;background:#ffffff0a;font:10px ui-monospace,monospace;color:#dce5d8;"></div>
@@ -316,8 +316,9 @@
     // Layered rice paddies and their stepped earth banks
     terrace(490, -50, 900, '#526b59', true);
     if (phase === 8) drawHillsideChannels();
-    if (phase === 9 || phase === 10 || phase === 11) drawSplitLaneDivider();
-    if ((phase === 10 || phase === 11) && dualTriAnim > 0) drawDualTriangulationBurst();
+    if (phase === 9 || phase === 10 || phase === 11 || phase === 12) drawSplitLaneDivider();
+    if (phase === 12) drawPhase12Channels();
+    if ((phase === 10 || phase === 11 || phase === 12) && dualTriAnim > 0) drawDualTriangulationBurst();
     terrace(555, 690, 1670, '#61745a', true);
     terrace(640, -20, 1180, '#586f55', true);
     terrace(712, 840, 1720, '#5e7151', true);
@@ -584,10 +585,10 @@
   }
   window.addEventListener('keydown', e => {
     if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
-    if (e.key === 'Tab' && (phase === 9 || phase === 10 || phase === 11)) { e.preventDefault(); activeLane = 1 - activeLane; renderSplitLanePanel(); return; }
-    if ((e.key === 's' || e.key === 'S') && (phase === 10 || phase === 11) && !e.repeat) { activeStarTarget = 1 - activeStarTarget; renderSplitLanePanel(); return; }
-    if ((e.key === 'e' || e.key === 'E') && !e.repeat) { if (phase === 9 || phase === 10 || phase === 11) { rotateActiveLane(1); return; } interact(); }
-    if ((e.key === 'q' || e.key === 'Q') && !e.repeat) { if (phase === 9 || phase === 10 || phase === 11) { rotateActiveLane(-1); return; } rotateRing(-1); }
+    if (e.key === 'Tab' && (phase === 9 || phase === 10 || phase === 11 || phase === 12)) { e.preventDefault(); activeLane = 1 - activeLane; renderSplitLanePanel(); return; }
+    if ((e.key === 's' || e.key === 'S') && (phase === 10 || phase === 11 || phase === 12) && !e.repeat) { activeStarTarget = 1 - activeStarTarget; renderSplitLanePanel(); return; }
+    if ((e.key === 'e' || e.key === 'E') && !e.repeat) { if (phase === 9 || phase === 10 || phase === 11 || phase === 12) { rotateActiveLane(1); return; } interact(); }
+    if ((e.key === 'q' || e.key === 'Q') && !e.repeat) { if (phase === 9 || phase === 10 || phase === 11 || phase === 12) { rotateActiveLane(-1); return; } rotateRing(-1); }
     if (/^[1-3]$/.test(e.key) && ringMode) { selectedRing = Number(e.key) - 1; updateRingPanel(); }
     if (e.key === 'r' || e.key === 'R') reset();
     keys.add(e.key);
@@ -599,6 +600,17 @@
   document.getElementById('start-phase9').addEventListener('click', startPhase9);
   document.getElementById('start-phase10').addEventListener('click', startPhase10);
   document.getElementById('start-phase11').addEventListener('click', startPhase11);
+  document.getElementById('start-phase12').addEventListener('click', startPhase12);
+  function drawPhase12Channels() {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(136, 206, 198, 0.48)';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    [[260, 480, 410, 620], [410, 620, 800, 560], [800, 560, 1190, 620], [1190, 620, 1340, 480], [410, 740, 1190, 740]].forEach(([x1, y1, x2, y2]) => {
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 + 18, x2, y2); ctx.stroke();
+    });
+    ctx.restore();
+  }
   function drawDualTriangulationBurst() {
     ctx.save();
     const p = Math.min(1, dualTriAnim);
@@ -630,20 +642,22 @@
     const resHud = document.getElementById('resource-hud');
     const hint = document.getElementById('split-lane-hint');
     if (!panel || !grid) return;
-    const isDual = phase === 9 || phase === 10 || phase === 11;
+    const isDual = phase === 9 || phase === 10 || phase === 11 || phase === 12;
     panel.classList.toggle('visible', isDual);
     if (!isDual) return;
     if (resHud) {
-      resHud.style.display = phase === 11 ? 'flex' : 'none';
-      if (phase === 11) {
+      resHud.style.display = (phase === 11 || phase === 12) ? 'flex' : 'none';
+      if (phase === 11 || phase === 12) {
         resHud.style.justifyContent = 'space-between';
-        resHud.innerHTML = `<span>Shared Supply: <strong>${Math.round(sharedWaterSupply)}%</strong></span><span>Use: <strong>${waterConsumption.toFixed(1)}/s</strong></span>`;
+        const doneCount = phase10Sets.filter(set => set.stars.every(st => Math.abs(angleDifference(st.angle, st.target)) <= 4)).length;
+        const perf = phase === 12 ? ` · Progress ${doneCount}/2 · Grav ${playerActions % 5}/5` : '';
+        resHud.innerHTML = `<span>Supply: <strong>${Math.round(sharedWaterSupply)}%</strong></span><span>Use: <strong>${waterConsumption.toFixed(1)}/s</strong>${perf}</span>`;
       }
     }
-    if (hint) hint.textContent = (phase === 10 || phase === 11) ? 'Tab lane · S star target · Q/E turn' : 'Tab / Click lane · Q/E turn';
+    if (hint) hint.textContent = (phase === 10 || phase === 11 || phase === 12) ? 'Tab lane · S star target · Q/E turn' : 'Tab / Click lane · Q/E turn';
     if (switcher) {
-      switcher.style.display = (phase === 10 || phase === 11) ? 'flex' : 'none';
-      if (phase === 10 || phase === 11) {
+      switcher.style.display = (phase === 10 || phase === 11 || phase === 12) ? 'flex' : 'none';
+      if (phase === 10 || phase === 11 || phase === 12) {
         switcher.innerHTML = phase10Sets.map((set, i) => {
           const err = set.stars.reduce((s, st) => s + Math.abs(angleDifference(st.angle, st.target)), 0);
           const acc = Math.max(0, Math.round(100 - (err / 360) * 100));
@@ -654,12 +668,12 @@
       }
     }
     grid.innerHTML = splitLanes.map((lane, i) => {
-      const starObj = (phase === 10 || phase === 11) ? phase10Sets[activeStarTarget].stars[i] : lane;
+      const starObj = (phase === 10 || phase === 11 || phase === 12) ? phase10Sets[activeStarTarget].stars[i] : lane;
       const diff = angleDifference(starObj.angle, starObj.target);
       const aligned = Math.abs(diff) <= 4;
       const warn = lane.level >= 80 || lane.level <= 25;
-      const altText = (phase === 10 || phase === 11) ? ` · Alt ${starObj.altitude}°` : '';
-      const reqText = phase === 11 ? ` · Req ${phase11Targets[i].low}-${phase11Targets[i].high}%` : '';
+      const altText = (phase === 10 || phase === 11 || phase === 12) ? ` · Alt ${starObj.altitude}°` : '';
+      const reqText = (phase === 11 || phase === 12) ? ` · Req ${phase11Targets[i].low}-${phase11Targets[i].high}%` : '';
       return `<div class="lane-card${i === activeLane ? ' active' : ''}" data-lane-select="${i}">
         <div class="lane-title"><span>${lane.name}</span><span>${Math.round(lane.level)}%</span></div>
         <div class="lane-flow">${lane.flowLabel}${reqText}</div>
@@ -677,6 +691,7 @@
       ev.stopPropagation();
       const idx = Number(btn.dataset.laneGate);
       splitLanes[idx].gateOpen = !splitLanes[idx].gateOpen;
+      if (phase === 12) completePlayerAction();
       say(`${splitLanes[idx].name} sluice ${splitLanes[idx].gateOpen ? 'opened' : 'closed'}.`);
       renderSplitLanePanel();
     }));
@@ -687,17 +702,22 @@
     }));
   }
   function rotateActiveLane(dir) {
-    if (won || (phase !== 9 && phase !== 10 && phase !== 11)) return;
-    if (phase === 10 || phase === 11) {
+    if (won || (phase !== 9 && phase !== 10 && phase !== 11 && phase !== 12)) return;
+    if (phase === 10 || phase === 11 || phase === 12) {
       const st = phase10Sets[activeStarTarget].stars[activeLane];
       st.angle = (st.angle + dir * 15 + 360) % 360;
+      if (phase === 12) completePlayerAction();
       const allAligned = phase10Sets.every(set => set.stars.every(s => Math.abs(angleDifference(s.angle, s.target)) <= 4));
-      const bothBalanced = phase === 11
+      const bothBalanced = (phase === 11 || phase === 12)
         ? splitLanes.every((l, i) => l.level >= phase11Targets[i].low && l.level <= phase11Targets[i].high)
         : splitLanes.every(l => l.level >= 35 && l.level <= 75);
       if (allAligned && bothBalanced) {
         won = true; dualTriAnim = 1;
-        if (phase === 11) {
+        if (phase === 12) {
+          const eff = sharedWaterSupply >= 20 ? ' · Resource bonus!' : '';
+          document.getElementById('level-unlock-text').textContent = `✓ Phase 12 complete · Level 4 unlocked!${eff}`;
+          say(`Dual-Target Final Mission complete! Level 4 unlocked${eff}`);
+        } else if (phase === 11) {
           const bonus = sharedWaterSupply >= 25 ? ' · Efficiency bonus!' : '';
           document.getElementById('level-unlock-text').textContent = `✓ Phase 11 complete · Level 3 Final unlocked${bonus}`;
           say(`Resource challenge complete! Level 3 Final Challenge unlocked${bonus}`);
@@ -709,9 +729,10 @@
         document.getElementById('start-phase9').style.display = 'none';
         document.getElementById('start-phase10').style.display = 'none';
         document.getElementById('start-phase11').style.display = phase === 10 ? 'inline-block' : 'none';
+        document.getElementById('start-phase12').style.display = phase === 11 ? 'inline-block' : 'none';
         document.getElementById('level-unlock').classList.add('visible');
       } else if (allAligned) {
-        say(phase === 11 ? 'Stars aligned! Match Left (45–75%) and Right (30–60%) water targets.' : 'All star targets aligned! Balance both lane water levels (35%–75%).');
+        say((phase === 11 || phase === 12) ? 'Stars aligned! Match Left (45–75%) and Right (30–60%) water targets.' : 'All star targets aligned! Balance both lane water levels (35%–75%).');
       }
       renderSplitLanePanel();
       return;
@@ -732,6 +753,22 @@
       say('Both stars aligned! Balance both lane water levels between 35% and 75%.');
     }
     renderSplitLanePanel();
+  }
+  function startPhase12() {
+    phase = 12; DAWN_LIMIT = 60; dawnRemaining = DAWN_LIMIT; dawnWarningShown = false; dawnCriticalShown = false; dawnFinalShown = false;
+    won = false; ringMode = false; missionFailed = false; activeLane = 0; activeStarTarget = 0; dualTriAnim = 0;
+    sharedWaterSupply = 100; waterConsumption = 0; overflowWarned11 = false;
+    playerActions = 0; gravityIndex = 2; gravityVisualAngle = 180; gravityTargetAngle = 180;
+    phase10Sets[0].stars[0] = { name: 'Nila', target: 135, altitude: 38, angle: 30 };
+    phase10Sets[0].stars[1] = { name: 'Agni', target: 255, altitude: 52, angle: 150 };
+    phase10Sets[1].stars[0] = { name: 'Soma', target: 315, altitude: 61, angle: 210 };
+    phase10Sets[1].stars[1] = { name: 'Vayu', target: 75, altitude: 29, angle: 330 };
+    splitLanes[0].level = 58; splitLanes[0].gateOpen = false;
+    splitLanes[1].level = 42; splitLanes[1].gateOpen = false;
+    document.getElementById('level-unlock').classList.remove('visible');
+    objective.textContent = 'Phase 12 · Dual-target final (01:00)';
+    renderSplitLanePanel(); updateHud(); updateGravityHud(); updateDawnHud('Final mission countdown');
+    say('Phase 12 · Dual-Target Final Mission! Gravity rotates every 5 actions. Finish in 01:00 to unlock Level 4!');
   }
   function startPhase11() {
     phase = 11; DAWN_LIMIT = 90; dawnRemaining = DAWN_LIMIT; dawnWarningShown = false; dawnCriticalShown = false; dawnFinalShown = false;
@@ -864,18 +901,18 @@
     }
     updateDawnHud();
     updateWater(dt);
-    if ((phase === 9 || phase === 10 || phase === 11) && !won) {
-      if (phase === 10 || phase === 11) {
+    if ((phase === 9 || phase === 10 || phase === 11 || phase === 12) && !won) {
+      if (phase === 10 || phase === 11 || phase === 12) {
         dawnRemaining = Math.max(0, dawnRemaining - dt);
         if (dawnRemaining <= 0) {
           missionFailed = true; won = false;
-          say(`Sunrise! ${phase === 11 ? 'Resource challenge' : 'Dual triangulation'} failed. Retry.`);
+          say(`Sunrise! Phase ${phase} failed. Retry.`);
           document.getElementById('level-unlock-text').textContent = `Dawn passed · Retry Phase ${phase}`;
-          document.getElementById(phase === 11 ? 'start-phase11' : 'start-phase10').style.display = 'inline-block';
+          document.getElementById(`start-phase${phase}`).style.display = 'inline-block';
           document.getElementById('level-unlock').classList.add('visible');
         }
       }
-      if (phase === 11) {
+      if (phase === 11 || phase === 12) {
         const openCount = splitLanes.filter(l => l.gateOpen).length;
         waterConsumption = openCount * 1.4;
         sharedWaterSupply = Math.max(0, sharedWaterSupply - waterConsumption * dt);
