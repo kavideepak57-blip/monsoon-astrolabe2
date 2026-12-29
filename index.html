@@ -143,7 +143,11 @@
         </div>
         <div class="sluice-controls" id="sluice-controls"></div></div>
       </div>
-      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button><button type="button" id="start-phase13">Play Phase 13</button><button type="button" id="start-phase14">Play Phase 14</button><button type="button" id="start-phase15">Play Phase 15</button><button type="button" id="start-phase16">Play Phase 16</button></div>
+      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button><button type="button" id="start-phase13">Play Phase 13</button><button type="button" id="start-phase14">Play Phase 14</button><button type="button" id="start-phase15">Play Phase 15</button><button type="button" id="start-phase16">Play Phase 16</button><button type="button" id="start-phase17">Play Phase 17</button></div>
+      <div class="split-lane-panel" id="master-astro-hud" style="bottom:14px;top:auto;display:none;" aria-live="polite">
+        <div class="triangulation-heading"><strong>Master Astrolabe</strong><span class="dawn-time" id="master-progress">0 / 3 aligned</span></div>
+        <div id="master-ring-rows" style="margin-top:6px;display:grid;gap:5px;"></div>
+      </div>
       <div class="dawn-hud" id="storm-hud" style="top:150px;display:none;text-align:right;"><span class="panel-label">Storm intensity</span><span class="dawn-hud-time" id="storm-intensity-val" style="color:#9dd2ff;font-size:15px;">HIGH · 72%</span></div>
       <div class="split-lane-panel" id="emergency-hud" style="top:76px;display:none;" aria-live="polite">
         <div class="triangulation-heading"><strong>Emergency Sluice Control</strong><span class="dawn-time" id="emergency-timer">Hold 20s</span></div>
@@ -207,6 +211,12 @@
   let activeLane = 0, activeStarTarget = 0, dualTriAnim = 0;
   let sharedWaterSupply = 100, waterConsumption = 0, overflowWarned11 = false;
   let stormIntensity = 0.72, thunderFlash = 0, rapidRiseWarned = false;
+  const masterRings = [
+    { name: 'Inner · Nila', star: 'Nila', target: 90, angle: 0, radius: 75 },
+    { name: 'Middle · Agni', star: 'Agni', target: 210, angle: 120, radius: 118 },
+    { name: 'Outer · Soma', star: 'Soma', target: 330, angle: 240, radius: 162 }
+  ];
+  let masterSelected = 0;
   let emergencyHold = 0, emergencyWarned = false;
   const emergencyTerraces = [
     { name: 'Upper Terrace', level: 68, open: false, inflow: 2.2 },
@@ -332,6 +342,7 @@
     if (phase === 9 || phase === 10 || phase === 11 || phase === 12) drawSplitLaneDivider();
     if (phase === 12) drawPhase12Channels();
     if (phase === 13 || phase === 16) drawStormEffects();
+    if (phase === 17) drawMasterAstrolabe();
     if ((phase === 10 || phase === 11 || phase === 12) && dualTriAnim > 0) drawDualTriangulationBurst();
     terrace(555, 690, 1670, '#61745a', true);
     terrace(640, -20, 1180, '#586f55', true);
@@ -619,6 +630,74 @@
   document.getElementById('start-phase14').addEventListener('click', startPhase14);
   document.getElementById('start-phase15').addEventListener('click', startPhase15);
   document.getElementById('start-phase16').addEventListener('click', startPhase16);
+  document.getElementById('start-phase17').addEventListener('click', startPhase17);
+  function drawMasterAstrolabe() {
+    const cx = 800, cy = 430;
+    ctx.save(); ctx.translate(cx, cy);
+    const glow = ctx.createRadialGradient(0, 0, 12, 0, 0, 210);
+    glow.addColorStop(0, won ? '#f6d89466' : '#9dd2c62e'); glow.addColorStop(1, '#101a2b00');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, 210, 0, Math.PI * 2); ctx.fill();
+    masterRings.forEach((r, i) => {
+      const aligned = Math.abs(angleDifference(r.angle, r.target)) <= 4;
+      ctx.save(); ctx.rotate(r.angle * Math.PI / 180);
+      ctx.strokeStyle = aligned ? '#9ce4b5' : (i === masterSelected ? '#ffe1a0' : '#d5c58b');
+      ctx.lineWidth = i === masterSelected ? 5 : 3;
+      ctx.beginPath(); ctx.arc(0, 0, r.radius, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = aligned ? '#9ce4b5' : '#e5ae64';
+      ctx.beginPath(); ctx.arc(0, -r.radius, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      const tr = r.target * Math.PI / 180;
+      ctx.fillStyle = '#fff8d8';
+      ctx.beginPath(); ctx.arc(Math.sin(tr) * r.radius, -Math.cos(tr) * r.radius, 5, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+  }
+  function renderMasterHud() {
+    const panel = document.getElementById('master-astro-hud');
+    const rows = document.getElementById('master-ring-rows');
+    if (!panel || !rows) return;
+    panel.style.display = phase === 17 ? 'block' : 'none';
+    if (phase !== 17) return;
+    const count = masterRings.filter(r => Math.abs(angleDifference(r.angle, r.target)) <= 4).length;
+    document.getElementById('master-progress').textContent = `${count} / 3 aligned`;
+    rows.innerHTML = masterRings.map((r, i) => {
+      const diff = angleDifference(r.angle, r.target);
+      const aligned = Math.abs(diff) <= 4;
+      return `<div class="lane-card${i === masterSelected ? ' active' : ''}" data-master-sel="${i}" style="padding:5px 8px;">
+        <div class="lane-title"><span>${r.name} · ${r.target}°</span><span style="color:${aligned ? '#9ce4b5' : '#f1d18b'}">${aligned ? 'ALIGNED' : `${Math.round(r.angle)}° (Δ${diff > 0 ? '+' : ''}${Math.round(diff)}°)`}</span></div>
+        <div class="lane-actions" style="margin-top:4px;">
+          <button type="button" data-master-step="-1" data-master-idx="${i}">−15°</button>
+          <button type="button" data-master-step="1" data-master-idx="${i}">+15°</button>
+        </div>
+      </div>`;
+    }).join('');
+    rows.querySelectorAll('[data-master-sel]').forEach(el => el.addEventListener('click', () => { masterSelected = Number(el.dataset.masterSel); renderMasterHud(); }));
+    rows.querySelectorAll('[data-master-step]').forEach(btn => btn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const idx = Number(btn.dataset.masterIdx);
+      masterSelected = idx;
+      masterRings[idx].angle = (masterRings[idx].angle + Number(btn.dataset.masterStep) * 15 + 360) % 360;
+      if (masterRings.every(r => Math.abs(angleDifference(r.angle, r.target)) <= 4)) {
+        won = true;
+        document.getElementById('level-unlock-text').textContent = '✓ Phase 17 complete · Master Astrolabe aligned!';
+        document.getElementById('start-phase17').style.display = 'none';
+        document.getElementById('level-unlock').classList.add('visible');
+        say('Master Astrolabe aligned! All three star targets synchronized.');
+      }
+      renderMasterHud();
+    }));
+  }
+  function startPhase17() {
+    phase = 17; won = false; ringMode = false; missionFailed = false; masterSelected = 0;
+    masterRings[0].angle = 0; masterRings[1].angle = 120; masterRings[2].angle = 240;
+    document.getElementById('split-lane-panel').classList.remove('visible');
+    document.getElementById('emergency-hud').style.display = 'none';
+    document.getElementById('storm-hud').style.display = 'none';
+    document.getElementById('level-unlock').classList.remove('visible');
+    objective.textContent = 'Phase 17 · Align the Master Astrolabe';
+    renderMasterHud(); updateHud();
+    say('Phase 17 · Rotate all 3 rings of the Master Astrolabe to match Nila, Agni, and Soma!');
+  }
   function startPhase16() {
     phase = 16; won = false; ringMode = false; missionFailed = false; emergencyHold = 0; emergencyWarned = false;
     stormIntensity = 0.88; thunderFlash = 0;
