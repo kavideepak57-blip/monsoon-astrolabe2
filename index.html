@@ -165,6 +165,7 @@
     { name: 'LEFT', arrow: '←', dx: -1, dy: 0 }
   ];
   let gravityIndex = 2, playerActions = 0, gravityChanged = false;
+  let gravityVisualAngle = 180, gravityTargetAngle = 180, gravityTransitionRemaining = 0;
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -360,12 +361,17 @@
     completePlayerAction();
     const alignedCount = rings.filter(ringAligned).length;
     if (alignedCount === 3) {
-      won = true; ringMode = false;
-      const balanced = terraces.every(terrace => terrace.level >= terrace.targetLow && terrace.level <= terrace.targetHigh);
-      levelUnlocked = true;
-      say(balanced ? 'Triangulation complete! Balanced waters earn a monsoon reward · Level 2 unlocked.' : 'Triangulation complete! Level 2 unlocked. Balance the terraces for a better reward next time.');
-      document.getElementById('level-unlock').classList.add('visible');
-      updateHud(); updateRingPanel();
+      const safe = terraces.every(terrace => terrace.level >= terrace.targetLow && terrace.level <= terrace.targetHigh);
+      const overflow = terraces.some(terrace => terrace.level >= 86);
+      if (!safe || overflow) {
+        say(overflow ? 'Stars aligned, but an overflow blocked the ritual. Close sluices and lower water.' : 'Stars aligned, but terrace levels must stay between 35% and 75%.');
+        updateHud(); updateRingPanel();
+      } else {
+        won = true; ringMode = false; levelUnlocked = true;
+        say('Triangulation complete with safe waters! Monsoon reward earned · Level 2 unlocked.');
+        document.getElementById('level-unlock').classList.add('visible');
+        updateHud(); updateRingPanel();
+      }
     } else {
       say(ringAligned(ring) ? `${ring.name} aligned. ${alignedCount} of 3 rings tuned.` : `${ring.name}: ${Math.round(ring.angle)}° — target ${ring.target}°.`);
     }
@@ -413,7 +419,7 @@
     }
     say('Nothing nearby answers. Follow the water channels.');
   }
-  function reset() { player.x = 150; player.y = 655; gates.forEach(g => g.open = false); terraces.forEach((terrace, index) => terrace.level = [54,48,43][index]); rings.forEach(ring => { ring.angle = ring.visual = (ring.target + 300) % 360; }); won = false; ringMode = false; levelUnlocked = false; dawnRemaining = 240; playerActions = 0; gravityIndex = 2; gravityChanged = false; selectedRing = 0; document.getElementById('level-unlock').classList.remove('visible'); updateHud(); updateRingPanel(); updateGravityHud(); updateWaterHud(); say('A new night begins.'); }
+  function reset() { player.x = 150; player.y = 655; gates.forEach(g => g.open = false); terraces.forEach((terrace, index) => terrace.level = [54,48,43][index]); rings.forEach(ring => { ring.angle = ring.visual = (ring.target + 300) % 360; }); won = false; ringMode = false; levelUnlocked = false; dawnRemaining = 240; playerActions = 0; gravityIndex = 2; gravityVisualAngle = 180; gravityTargetAngle = 180; gravityTransitionRemaining = 0; gravityChanged = false; selectedRing = 0; document.getElementById('level-unlock').classList.remove('visible'); updateHud(); updateRingPanel(); updateGravityHud(); updateWaterHud(); say('A new night begins.'); }
   function updateWater(dt) {
     terraces[0].level = Math.min(100, terraces[0].level + dt * .22);
     const forward = gravityIndex === 1 || gravityIndex === 2;
@@ -464,12 +470,16 @@
   }
   function completePlayerAction() {
     playerActions++;
-    const completedCycle = playerActions % 5 === 0;
-    if (completedCycle) {
+    if (playerActions % 5 === 0) {
       gravityIndex = (gravityIndex + 1) % 4;
+      gravityTargetAngle = gravityIndex * 90;
+      gravityTransitionRemaining = 1;
       gravityChanged = true;
-      window.setTimeout(() => { gravityChanged = false; }, 700);
-      say(`Gravity rotated clockwise: ${gravityDirections[gravityIndex].name}.`);
+      // Recalculate a one-second gravity impulse immediately at the new orientation.
+      updateWater(.35);
+      updateWaterHud();
+      say(`Gravity rotated 90° clockwise: ${gravityDirections[gravityIndex].name}.`);
+      window.setTimeout(() => { gravityChanged = false; }, 900);
     }
     updateGravityHud();
   }
@@ -519,18 +529,26 @@
   makeStars(); resize(); updateHud(); updateGravityHud(); updateWaterHud(); requestAnimationFrame(frame);
   rings.forEach((ring, index) => { ring.star = ringStars[index].name; ring.bearing = ringStars[index].bearing; });
   let dawnRemaining = 240;
+
   function update() {
     const dt = 1 / 60;
     if (ringMode) {
       dawnRemaining = Math.max(0, dawnRemaining - dt);
-      const minutes = Math.floor(dawnRemaining / 60); const seconds = Math.ceil(dawnRemaining % 60); const timeLabel = document.getElementById('dawn-time');
-      timeLabel.textContent = dawnRemaining > 0 ? `Before dawn ${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}` : 'Dawn · time expired';
-      if (dawnRemaining <= 0) { ringMode = false; say('Dawn arrived. The stars faded — begin the triangulation again.'); updateHud(); updateRingPanel(); }
+      const minutes = Math.floor(dawnRemaining / 60);
+      const seconds = Math.ceil(dawnRemaining % 60);
+      document.getElementById('dawn-time').textContent = dawnRemaining > 0
+        ? `Before dawn ${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+        : 'Dawn · time expired';
+      if (dawnRemaining <= 0) {
+        ringMode = false;
+        say('Dawn arrived. The stars faded — begin the triangulation again.');
+        updateHud(); updateRingPanel();
+      }
     }
     updateWater(dt);
     requestAnimationFrame(update);
   }
-  requestAnimationFrame(update);
+
   canvas.addEventListener('pointerdown', event => {
     const rect = canvas.getBoundingClientRect();
     const worldX = ((event.clientX - rect.left) / rect.width) * W + cameraX;
@@ -543,73 +561,36 @@
       updateHud(); updateWaterHud();
     }
   });
+
   function drawGravityArrow() {
     const direction = gravityDirections[gravityIndex];
+    if (gravityTransitionRemaining > 0) {
+      gravityVisualAngle += (gravityTargetAngle - gravityVisualAngle) * .12;
+      if (Math.abs(gravityTargetAngle - gravityVisualAngle) < .5) {
+        gravityVisualAngle = gravityTargetAngle;
+        gravityTransitionRemaining = 0;
+      }
+    }
     const x = 800, y = 72;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(gravityIndex * Math.PI / 2);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(gravityVisualAngle * Math.PI / 180);
     const pulse = 18 + Math.sin(time * 3) * 3;
     ctx.globalAlpha = gravityChanged ? 1 : .82;
     ctx.strokeStyle = '#a9e2bd'; ctx.fillStyle = '#dff5de'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.moveTo(0, pulse); ctx.lineTo(0, -pulse); ctx.moveTo(0, -pulse); ctx.lineTo(-9, -pulse + 12); ctx.moveTo(0, -pulse); ctx.lineTo(9, -pulse + 12); ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.strokeStyle = '#d9edcf55'; ctx.lineWidth = 2; ctx.stroke();
     ctx.restore();
+
+    if (gravityChanged) {
+      for (let i = 0; i < 10; i++) {
+        const offset = ((time * 55 + i * 18) % 72);
+        ctx.globalAlpha = .42 * (1 - offset / 72);
+        ctx.fillStyle = '#c5edcf';
+        ctx.beginPath(); ctx.arc(x - direction.dx * offset, y - direction.dy * offset, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
     ctx.save(); ctx.translate(800, 118); ctx.textAlign = 'center'; ctx.font = 'bold 11px system-ui'; ctx.fillStyle = '#dff5de'; ctx.fillText(`GRAVITY ${direction.name}`, 0, 0); ctx.restore();
   }
-  function drawParticles() {
-    const count = 12 + Math.floor(Math.sin(time * 3) * 4);
-    for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const radius = 20 + Math.random() * 30;
-      const x = 800 + Math.cos(angle) * radius;
-      const y = 150 + Math.sin(angle) * radius;
-      const size = Math.random() * 3;
-      ctx.fillStyle = '#a9e2bd';
-      ctx.beginPath();
-      ctx.arc(x, y, size, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  function drawFlow() {
-    const count = 8 + Math.floor(Math.sin(time * 3) * 4);
-    for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const radius = 20 + Math.random() * 30;
-      const x = 800 + Math.cos(angle) * radius;
-      const y = 150 + Math.sin(angle) * radius;
-      const size = Math.random() * 2;
-      ctx.fillStyle = 'rgba(169, 226, 189, 0.7)';
-      ctx.beginPath();
-      ctx.arc(x, y, size, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  function drawGravity() {
-    drawGravityArrow();
-    drawParticles();
-    drawFlow();
-  }
-  function update() {
-    const dt = 1 / 60;
-    if (ringMode) {
-      dawnRemaining = Math.max(0, dawnRemaining - dt);
-      const minutes = Math.floor(dawnRemaining / 60); const seconds = Math.ceil(dawnRemaining % 60); const timeLabel = document.getElementById('dawn-time');
-      timeLabel.textContent = dawnRemaining > 0 ? `Before dawn ${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}` : 'Dawn · time expired';
-      if (dawnRemaining <= 0) { ringMode = false; say('Dawn arrived. The stars faded — begin the triangulation again.'); updateHud(); updateRingPanel(); }
-    }
-    updateWater(dt);
-    requestAnimationFrame(update);
-  }
+
   requestAnimationFrame(update);
-  canvas.addEventListener('pointerdown', event => {
-    const rect = canvas.getBoundingClientRect();
-    const worldX = ((event.clientX - rect.left) / rect.width) * W + cameraX;
-    const worldY = ((event.clientY - rect.top) / rect.height) * H + cameraY;
-    const gate = gates.find(item => Math.hypot(worldX - item.x, worldY - item.y) < 75);
-    if (gate) {
-      gate.open = !gate.open;
-      completePlayerAction();
-      say(`${gate.name} ${gate.open ? 'opened — water is moving' : 'closed'}.`);
-      updateHud(); updateWaterHud();
-    }
-  });
 })();
