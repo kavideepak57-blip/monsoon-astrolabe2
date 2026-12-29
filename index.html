@@ -143,9 +143,10 @@
         </div>
         <div class="sluice-controls" id="sluice-controls"></div></div>
       </div>
-      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button></div>
+      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button></div>
       <div class="split-lane-panel" id="split-lane-panel" aria-live="polite">
-        <div class="triangulation-heading"><strong>Split-Lane Control</strong><span class="dawn-time">Tab / Click lane · Q/E turn</span></div>
+        <div class="triangulation-heading"><strong>Split-Lane Control</strong><span class="dawn-time" id="split-lane-hint">Tab / Click lane · Q/E turn</span></div>
+        <div id="star-target-switch" class="lane-actions" style="display:none;margin-top:6px;"></div>
         <div class="split-lane-grid" id="split-lane-grid"></div>
       </div>
       <div class="phase-metrics" id="phase-metrics" aria-live="polite">
@@ -197,7 +198,11 @@
   const keys = new Set();
   let DAWN_LIMIT = 90;
   let phase = 7, level3Unlocked = false;
-  let activeLane = 0;
+  let activeLane = 0, activeStarTarget = 0, dualTriAnim = 0;
+  const phase10Sets = [
+    { label: 'Star 1 · Primary', stars: [{ name: 'Nila', target: 120, altitude: 32, angle: 30 }, { name: 'Agni', target: 240, altitude: 48, angle: 150 }] },
+    { label: 'Star 2 · Secondary', stars: [{ name: 'Soma', target: 300, altitude: 54, angle: 210 }, { name: 'Vayu', target: 60, altitude: 26, angle: 330 }] }
+  ];
   const splitLanes = [
     { name: 'Left Lane', flowLabel: 'Steady inflow · slow drain', level: 52, gateOpen: false, star: 'Nila', target: 75, angle: 15, inflow: 1.05, drain: 1.6 },
     { name: 'Right Lane', flowLabel: 'Light inflow · fast drain', level: 48, gateOpen: false, star: 'Agni', target: 255, angle: 195, inflow: 0.45, drain: 2.35 }
@@ -308,7 +313,8 @@
     // Layered rice paddies and their stepped earth banks
     terrace(490, -50, 900, '#526b59', true);
     if (phase === 8) drawHillsideChannels();
-    if (phase === 9) drawSplitLaneDivider();
+    if (phase === 9 || phase === 10) drawSplitLaneDivider();
+    if (phase === 10 && dualTriAnim > 0) drawDualTriangulationBurst();
     terrace(555, 690, 1670, '#61745a', true);
     terrace(640, -20, 1180, '#586f55', true);
     terrace(712, 840, 1720, '#5e7151', true);
@@ -575,9 +581,10 @@
   }
   window.addEventListener('keydown', e => {
     if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
-    if (e.key === 'Tab' && phase === 9) { e.preventDefault(); activeLane = 1 - activeLane; renderSplitLanePanel(); return; }
-    if ((e.key === 'e' || e.key === 'E') && !e.repeat) { if (phase === 9) { rotateActiveLane(1); return; } interact(); }
-    if ((e.key === 'q' || e.key === 'Q') && !e.repeat) { if (phase === 9) { rotateActiveLane(-1); return; } rotateRing(-1); }
+    if (e.key === 'Tab' && (phase === 9 || phase === 10)) { e.preventDefault(); activeLane = 1 - activeLane; renderSplitLanePanel(); return; }
+    if ((e.key === 's' || e.key === 'S') && phase === 10 && !e.repeat) { activeStarTarget = 1 - activeStarTarget; renderSplitLanePanel(); return; }
+    if ((e.key === 'e' || e.key === 'E') && !e.repeat) { if (phase === 9 || phase === 10) { rotateActiveLane(1); return; } interact(); }
+    if ((e.key === 'q' || e.key === 'Q') && !e.repeat) { if (phase === 9 || phase === 10) { rotateActiveLane(-1); return; } rotateRing(-1); }
     if (/^[1-3]$/.test(e.key) && ringMode) { selectedRing = Number(e.key) - 1; updateRingPanel(); }
     if (e.key === 'r' || e.key === 'R') reset();
     keys.add(e.key);
@@ -587,6 +594,22 @@
   document.getElementById('restart').addEventListener('click', reset);
   document.getElementById('start-phase8').addEventListener('click', startPhase8);
   document.getElementById('start-phase9').addEventListener('click', startPhase9);
+  document.getElementById('start-phase10').addEventListener('click', startPhase10);
+  function drawDualTriangulationBurst() {
+    ctx.save();
+    const p = Math.min(1, dualTriAnim);
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = '#9ce4b5';
+    ctx.lineWidth = 4 + Math.sin(time * 8) * 1.5;
+    ctx.beginPath(); ctx.moveTo(620, 172); ctx.lineTo(800, 340); ctx.lineTo(1015, 118); ctx.stroke();
+    ctx.strokeStyle = '#f1d18b';
+    ctx.beginPath(); ctx.moveTo(1015, 118); ctx.lineTo(800, 340); ctx.lineTo(1375, 230); ctx.stroke();
+    const r = 24 + p * 68 + Math.sin(time * 6) * 8;
+    const g = ctx.createRadialGradient(800, 340, 4, 800, 340, r);
+    g.addColorStop(0, '#fff7d6ee'); g.addColorStop(0.5, '#9ce4b566'); g.addColorStop(1, '#9ce4b500');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(800, 340, r, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
   function drawSplitLaneDivider() {
     ctx.save();
     ctx.strokeStyle = '#d9c99699'; ctx.lineWidth = 10;
@@ -599,18 +622,36 @@
   function renderSplitLanePanel() {
     const panel = document.getElementById('split-lane-panel');
     const grid = document.getElementById('split-lane-grid');
+    const switcher = document.getElementById('star-target-switch');
+    const hint = document.getElementById('split-lane-hint');
     if (!panel || !grid) return;
-    panel.classList.toggle('visible', phase === 9);
-    if (phase !== 9) return;
+    const isDual = phase === 9 || phase === 10;
+    panel.classList.toggle('visible', isDual);
+    if (!isDual) return;
+    if (hint) hint.textContent = phase === 10 ? 'Tab lane · S star target · Q/E turn' : 'Tab / Click lane · Q/E turn';
+    if (switcher) {
+      switcher.style.display = phase === 10 ? 'flex' : 'none';
+      if (phase === 10) {
+        switcher.innerHTML = phase10Sets.map((set, i) => {
+          const err = set.stars.reduce((s, st) => s + Math.abs(angleDifference(st.angle, st.target)), 0);
+          const acc = Math.max(0, Math.round(100 - (err / 360) * 100));
+          const done = set.stars.every(st => Math.abs(angleDifference(st.angle, st.target)) <= 4);
+          return `<button type="button" class="${i === activeStarTarget ? 'open' : ''}" data-star-set="${i}">${set.label} · ${acc}%${done ? ' ✓' : ''}</button>`;
+        }).join('');
+        switcher.querySelectorAll('[data-star-set]').forEach(btn => btn.addEventListener('click', () => { activeStarTarget = Number(btn.dataset.starSet); renderSplitLanePanel(); }));
+      }
+    }
     grid.innerHTML = splitLanes.map((lane, i) => {
-      const diff = angleDifference(lane.angle, lane.target);
+      const starObj = phase === 10 ? phase10Sets[activeStarTarget].stars[i] : lane;
+      const diff = angleDifference(starObj.angle, starObj.target);
       const aligned = Math.abs(diff) <= 4;
       const warn = lane.level >= 80 || lane.level <= 25;
+      const altText = phase === 10 ? ` · Alt ${starObj.altitude}°` : '';
       return `<div class="lane-card${i === activeLane ? ' active' : ''}" data-lane-select="${i}">
         <div class="lane-title"><span>${lane.name}</span><span>${Math.round(lane.level)}%</span></div>
         <div class="lane-flow">${lane.flowLabel}</div>
         <div class="water-track"><div class="water-fill${warn ? ' warning' : ''}" style="width:${lane.level}%"></div></div>
-        <div class="lane-target${aligned ? ' aligned' : ''}">${lane.star} ${lane.target}° · ${aligned ? 'ALIGNED' : `${Math.round(lane.angle)}° (Δ${diff > 0 ? '+' : ''}${Math.round(diff)}°)`}</div>
+        <div class="lane-target${aligned ? ' aligned' : ''}">${starObj.name || starObj.star} ${starObj.target}°${altText} · ${aligned ? 'ALIGNED' : `${Math.round(starObj.angle)}° (Δ${diff > 0 ? '+' : ''}${Math.round(diff)}°)`}</div>
         <div class="lane-actions">
           <button type="button" class="${lane.gateOpen ? 'open' : ''}" data-lane-gate="${i}">${lane.gateOpen ? 'OPEN' : 'SHUT'}</button>
           <button type="button" data-lane-step="-1" data-lane-idx="${i}">−15°</button>
@@ -633,22 +674,54 @@
     }));
   }
   function rotateActiveLane(dir) {
-    if (won || phase !== 9) return;
+    if (won || (phase !== 9 && phase !== 10)) return;
+    if (phase === 10) {
+      const st = phase10Sets[activeStarTarget].stars[activeLane];
+      st.angle = (st.angle + dir * 15 + 360) % 360;
+      const allAligned = phase10Sets.every(set => set.stars.every(s => Math.abs(angleDifference(s.angle, s.target)) <= 4));
+      const bothBalanced = splitLanes.every(l => l.level >= 35 && l.level <= 75);
+      if (allAligned && bothBalanced) {
+        won = true; dualTriAnim = 1;
+        document.getElementById('level-unlock-text').textContent = '✓ Phase 10 complete · Dual triangulation achieved!';
+        document.getElementById('start-phase8').style.display = 'none';
+        document.getElementById('start-phase9').style.display = 'none';
+        document.getElementById('start-phase10').style.display = 'none';
+        document.getElementById('level-unlock').classList.add('visible');
+        say('Dual triangulation complete! Both star-bearing objectives aligned before dawn.');
+      } else if (allAligned) {
+        say('All star targets aligned! Balance both lane water levels (35%–75%).');
+      }
+      renderSplitLanePanel();
+      return;
+    }
     const lane = splitLanes[activeLane];
     lane.angle = (lane.angle + dir * 15 + 360) % 360;
     const bothAligned = splitLanes.every(l => Math.abs(angleDifference(l.angle, l.target)) <= 4);
     const bothBalanced = splitLanes.every(l => l.level >= 35 && l.level <= 75);
     if (bothAligned && bothBalanced) {
       won = true;
-      document.getElementById('level-unlock-text').textContent = '✓ Phase 9 complete · Ready for next phase';
+      document.getElementById('level-unlock-text').textContent = '✓ Phase 9 complete · Ready for Phase 10';
       document.getElementById('start-phase8').style.display = 'none';
       document.getElementById('start-phase9').style.display = 'none';
+      document.getElementById('start-phase10').style.display = 'inline-block';
       document.getElementById('level-unlock').classList.add('visible');
-      say('Dual-lane mission complete! Proceeding to the next phase.');
+      say('Dual-lane mission complete! Proceeding to Phase 10.');
     } else if (bothAligned) {
       say('Both stars aligned! Balance both lane water levels between 35% and 75%.');
     }
     renderSplitLanePanel();
+  }
+  function startPhase10() {
+    phase = 10; DAWN_LIMIT = 90; dawnRemaining = DAWN_LIMIT; dawnWarningShown = false; dawnCriticalShown = false; dawnFinalShown = false;
+    won = false; ringMode = false; missionFailed = false; activeLane = 0; activeStarTarget = 0; dualTriAnim = 0;
+    phase10Sets[0].stars[0].angle = 30; phase10Sets[0].stars[1].angle = 150;
+    phase10Sets[1].stars[0].angle = 210; phase10Sets[1].stars[1].angle = 330;
+    splitLanes[0].level = 52; splitLanes[0].gateOpen = false;
+    splitLanes[1].level = 48; splitLanes[1].gateOpen = false;
+    document.getElementById('level-unlock').classList.remove('visible');
+    objective.textContent = 'Phase 10 · Align Star 1 & Star 2 before dawn';
+    renderSplitLanePanel(); updateHud(); updateDawnHud('Dual alignment countdown');
+    say('Phase 10 · Dual Astrolabe Alignment! Align both targets before the 01:30 countdown ends.');
   }
   function startPhase9() {
     phase = 9; won = false; ringMode = false; missionFailed = false; activeLane = 0;
@@ -756,7 +829,17 @@
     }
     updateDawnHud();
     updateWater(dt);
-    if (phase === 9 && !won) {
+    if ((phase === 9 || phase === 10) && !won) {
+      if (phase === 10) {
+        dawnRemaining = Math.max(0, dawnRemaining - dt);
+        if (dawnRemaining <= 0) {
+          missionFailed = true; won = false;
+          say('Sunrise! Dual triangulation failed. Press Play Phase 10 to retry.');
+          document.getElementById('level-unlock-text').textContent = 'Dawn passed · Retry Phase 10';
+          document.getElementById('start-phase10').style.display = 'inline-block';
+          document.getElementById('level-unlock').classList.add('visible');
+        }
+      }
       splitLanes.forEach(lane => {
         lane.level += dt * lane.inflow;
         if (lane.gateOpen) lane.level -= dt * lane.drain;
