@@ -33,7 +33,7 @@
     .ring-row { display: grid; grid-template-columns: 1fr 54px 58px; gap: 7px; align-items: center; padding: 5px 0; border-top: 1px solid #ffffff12; color: #dce5d8; font-size: 10px; }
     .ring-row { cursor: pointer; }
     .ring-row.selected { color: #fff0c4; }
-    .ring-angle { text-align: right; font: 11px ui-monospace, monospace; }
+    .ring-angle { text-align: right, font: 11px ui-monospace, monospace; }
     .ring-status { color: #d9ad6c; font-size: 9px; text-align: right; }
     .ring-status.aligned { color: #9ce4b5; }
     .ring-controls { display: flex; gap: 6px; margin-top: 8px; }
@@ -77,6 +77,12 @@
     .gravity-option.active { border-color: #a9e2bd88; color: #eff7de; background: #91c8a322; box-shadow: 0 0 12px #91c8a322 inset; }
     .gravity-arrow { display: block; height: 15px; color: #a9e2bd; font: 15px ui-monospace, monospace; }
     .gravity-next { margin-top: 6px; color: #aab9b6; font-size: 9px; }
+    .dawn-hud { position: absolute; right: 14px; top: 76px; min-width: 172px; text-align: right; padding: 9px 12px; border: 1px solid #d6e8d23a; border-radius: 11px; background: #101a2bcc; backdrop-filter: blur(8px); }
+    .dawn-hud .panel-label { margin-bottom: 3px; }
+    .dawn-hud-time { color: #f1d18b; font: 700 20px ui-monospace, monospace; letter-spacing: .04em; }
+    .dawn-hud.warning { border-color: #ed827299; background: #4a1d1de8; animation: dawn-pulse .75s ease-in-out infinite alternate; }
+    .dawn-hud.warning .dawn-hud-time { color: #ffd1bd; }
+    @keyframes dawn-pulse { from { box-shadow: 0 0 8px #ed827233; } to { box-shadow: 0 0 24px #ed8272aa; } }
   </style>
 </head>
 <body>
@@ -98,7 +104,7 @@
         <p class="ring-hint">1–3 select · Q / E turn · align the marks</p>
       </div>
       <div class="triangulation-panel" id="triangulation-panel" aria-live="polite">
-        <div class="triangulation-heading"><strong>Star triangulation</strong><span class="dawn-time" id="dawn-time">Before dawn 04:00</span></div>
+        <div class="triangulation-heading"><strong>Star triangulation</strong><span class="dawn-time" id="dawn-time">Before dawn 02:30</span></div>
         <div id="tri-star-rows"></div>
       </div>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -119,6 +125,7 @@
         </div>
         <div class="gravity-next" id="gravity-next">Next rotation in 5 actions</div>
       </div>
+      <div class="dawn-hud" id="dawn-hud"><span class="panel-label" id="dawn-hud-label">Sunrise countdown</span><span class="dawn-hud-time" id="dawn-hud-time">02:30</span></div>
     </section>
     <footer class="bottomline"><span>Wander the terraces. Listen for the water.</span><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <kbd>E</kbd> use / turn <kbd>Q</kbd> reverse</span><button class="restart" id="restart" type="button">Restart journey</button></footer>
     <div class="mobile-controls" aria-label="Touch controls"><button data-key="ArrowLeft">←</button><button data-key="ArrowUp">↑</button><button data-key="ArrowDown">↓</button><button data-key="ArrowRight">→</button><button data-action="interact">Interact</button></div>
@@ -405,21 +412,24 @@
   }
   function interact() {
     if (won) { say('The stars are keeping watch.'); return; }
-    if (ringMode) { rotateRing(1); return; }
     const gate = gates.find(g => near(player, g, 66));
     if (gate) {
       gate.open = !gate.open;
       completePlayerAction();
-      say(`${gate.name} ${gate.open ? 'opened — water is moving' : 'closed'}.`); updateHud(); return;
+      say(`${gate.name} ${gate.open ? 'opened — water is moving' : 'closed'}.`); updateHud(); updateWaterHud(); return;
     }
+    if (ringMode) { rotateRing(1); return; }
     if (near(player, altar, 98)) {
-      if (gates.every(g => g.open)) { ringMode = true; dawnRemaining = 240; selectedRing = 0; updateHud(); updateRingPanel(); say('Complete the three star bearings before dawn.'); }
-      else say('The astrolabe needs all three waterways.');
+      if (gates.every(g => g.open)) {
+        ringMode = true; missionFailed = false; dawnRemaining = 150; dawnWarningShown = false; dawnLastFrame = null; selectedRing = 0;
+        updateHud(); updateRingPanel(); updateDawnHud();
+        say('Triangulate the stars in 2:30. You can still adjust sluices as gravity shifts.');
+      } else say('The astrolabe needs all three waterways.');
       return;
     }
-    say('Nothing nearby answers. Follow the water channels.');
+    say('Nothing nearby answers. Follow the channels or return to the astrolabe.');
   }
-  function reset() { player.x = 150; player.y = 655; gates.forEach(g => g.open = false); terraces.forEach((terrace, index) => terrace.level = [54,48,43][index]); rings.forEach(ring => { ring.angle = ring.visual = (ring.target + 300) % 360; }); won = false; ringMode = false; levelUnlocked = false; dawnRemaining = 240; playerActions = 0; gravityIndex = 2; gravityVisualAngle = 180; gravityTargetAngle = 180; gravityTransitionRemaining = 0; gravityChanged = false; selectedRing = 0; document.getElementById('level-unlock').classList.remove('visible'); updateHud(); updateRingPanel(); updateGravityHud(); updateWaterHud(); say('A new night begins.'); }
+  function reset() { player.x = 150; player.y = 655; gates.forEach(g => g.open = false); terraces.forEach((terrace, index) => terrace.level = [54,48,43][index]); rings.forEach(ring => { ring.angle = ring.visual = (ring.target + 300) % 360; }); won = false; ringMode = false; levelUnlocked = false; dawnRemaining = 150; playerActions = 0; gravityIndex = 2; gravityVisualAngle = 180; gravityTargetAngle = 180; gravityTransitionRemaining = 0; gravityChanged = false; selectedRing = 0; document.getElementById('level-unlock').classList.remove('visible'); updateHud(); updateRingPanel(); updateGravityHud(); updateWaterHud(); updateDawnHud('Countdown standing by'); say('A new night begins.'); }
   function updateWater(dt) {
     terraces[0].level = Math.min(100, terraces[0].level + dt * .22);
     const forward = gravityIndex === 1 || gravityIndex === 2;
@@ -528,23 +538,24 @@
   window.addEventListener('resize', resize);
   makeStars(); resize(); updateHud(); updateGravityHud(); updateWaterHud(); requestAnimationFrame(frame);
   rings.forEach((ring, index) => { ring.star = ringStars[index].name; ring.bearing = ringStars[index].bearing; });
-  let dawnRemaining = 240;
+  let dawnRemaining = 150, dawnWarningShown = false, dawnLastFrame = null;
 
-  function update() {
-    const dt = 1 / 60;
+  function update(now) {
+    const dt = dawnLastFrame === null ? 0 : Math.min((now - dawnLastFrame) / 1000, .1);
+    dawnLastFrame = now;
     if (ringMode) {
       dawnRemaining = Math.max(0, dawnRemaining - dt);
-      const minutes = Math.floor(dawnRemaining / 60);
-      const seconds = Math.ceil(dawnRemaining % 60);
-      document.getElementById('dawn-time').textContent = dawnRemaining > 0
-        ? `Before dawn ${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
-        : 'Dawn · time expired';
       if (dawnRemaining <= 0) {
         ringMode = false;
-        say('Dawn arrived. The stars faded — begin the triangulation again.');
-        updateHud(); updateRingPanel();
+        rings.forEach(ring => { ring.angle = (ring.target + 300) % 360; ring.visual = ring.angle; });
+        say('Sunrise! The triangulation failed. Return to the astrolabe to retry.');
+        updateHud(); updateRingPanel(); updateDawnHud('Dawn passed · retry');
+      } else if (dawnRemaining <= 30 && !dawnWarningShown) {
+        say('DAWN WARNING · 30 SECONDS REMAINING');
+        dawnWarningShown = true;
       }
     }
+    updateDawnHud();
     updateWater(dt);
     requestAnimationFrame(update);
   }
@@ -592,5 +603,24 @@
     ctx.save(); ctx.translate(800, 118); ctx.textAlign = 'center'; ctx.font = 'bold 11px system-ui'; ctx.fillStyle = '#dff5de'; ctx.fillText(`GRAVITY ${direction.name}`, 0, 0); ctx.restore();
   }
 
+  function updateDawnHud(status = '') {
+    const minutes = Math.floor(dawnRemaining / 60);
+    const seconds = Math.ceil(dawnRemaining % 60);
+    const text = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    const hud = document.getElementById('dawn-hud');
+    const label = document.getElementById('dawn-hud-label');
+    const time = document.getElementById('dawn-hud-time');
+    time.textContent = text;
+    const warning = ringMode && dawnRemaining > 0 && dawnRemaining <= 30;
+    hud.classList.toggle('warning', warning);
+    if (won) { label.textContent = 'Alignment complete'; }
+    else if (!ringMode) { label.textContent = status || 'Countdown standing by'; }
+    else if (warning) { label.textContent = 'DAWN WARNING · 30 SECONDS'; }
+    else { label.textContent = 'Before sunrise'; }
+  }
+
   requestAnimationFrame(update);
 })();
+</script>
+</body>
+</html>
