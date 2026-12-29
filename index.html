@@ -143,7 +143,7 @@
         </div>
         <div class="sluice-controls" id="sluice-controls"></div></div>
       </div>
-      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button><button type="button" id="start-phase13">Play Phase 13</button><button type="button" id="start-phase14">Play Phase 14</button><button type="button" id="start-phase15">Play Phase 15</button></div>
+      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button><button type="button" id="start-phase13">Play Phase 13</button><button type="button" id="start-phase14">Play Phase 14</button><button type="button" id="start-phase15">Play Phase 15</button><button type="button" id="start-phase16">Play Phase 16</button></div>
       <div class="dawn-hud" id="storm-hud" style="top:150px;display:none;text-align:right;"><span class="panel-label">Storm intensity</span><span class="dawn-hud-time" id="storm-intensity-val" style="color:#9dd2ff;font-size:15px;">HIGH · 72%</span></div>
       <div class="split-lane-panel" id="emergency-hud" style="top:76px;display:none;" aria-live="polite">
         <div class="triangulation-heading"><strong>Emergency Sluice Control</strong><span class="dawn-time" id="emergency-timer">Hold 20s</span></div>
@@ -331,7 +331,7 @@
     if (phase === 8) drawHillsideChannels();
     if (phase === 9 || phase === 10 || phase === 11 || phase === 12) drawSplitLaneDivider();
     if (phase === 12) drawPhase12Channels();
-    if (phase === 13) drawStormEffects();
+    if (phase === 13 || phase === 16) drawStormEffects();
     if ((phase === 10 || phase === 11 || phase === 12) && dualTriAnim > 0) drawDualTriangulationBurst();
     terrace(555, 690, 1670, '#61745a', true);
     terrace(640, -20, 1180, '#586f55', true);
@@ -618,6 +618,21 @@
   document.getElementById('start-phase13').addEventListener('click', startPhase13);
   document.getElementById('start-phase14').addEventListener('click', startPhase14);
   document.getElementById('start-phase15').addEventListener('click', startPhase15);
+  document.getElementById('start-phase16').addEventListener('click', startPhase16);
+  function startPhase16() {
+    phase = 16; won = false; ringMode = false; missionFailed = false; emergencyHold = 0; emergencyWarned = false;
+    stormIntensity = 0.88; thunderFlash = 0;
+    emergencyTerraces[0].level = 62; emergencyTerraces[0].open = false;
+    emergencyTerraces[1].level = 54; emergencyTerraces[1].open = false;
+    emergencyTerraces[2].level = 48; emergencyTerraces[2].open = false;
+    emergencyTerraces[3].level = 42; emergencyTerraces[3].open = false;
+    document.getElementById('split-lane-panel').classList.remove('visible');
+    document.getElementById('storm-hud').style.display = 'block';
+    document.getElementById('level-unlock').classList.remove('visible');
+    objective.textContent = 'Phase 16 · Survive heavy storm (20s)';
+    renderEmergencyHud(); updateHud();
+    say('Phase 16 · Storm Mission! Heavy rain is surging — use emergency sluices to stay safe.');
+  }
   function startPhase15() {
     phase = 15; won = false; ringMode = false; missionFailed = false; emergencyHold = 0; emergencyWarned = false;
     playerActions = 0; gravityIndex = 2; gravityVisualAngle = 180; gravityTargetAngle = 180;
@@ -636,8 +651,8 @@
     const panel = document.getElementById('emergency-hud');
     const grid = document.getElementById('emergency-grid');
     if (!panel || !grid) return;
-    panel.style.display = (phase === 14 || phase === 15) ? 'block' : 'none';
-    if (phase !== 14 && phase !== 15) return;
+    panel.style.display = (phase === 14 || phase === 15 || phase === 16) ? 'block' : 'none';
+    if (phase !== 14 && phase !== 15 && phase !== 16) return;
     const tEl = document.getElementById('emergency-timer');
     if (tEl) tEl.textContent = `Hold ${Math.max(0, Math.ceil(20 - emergencyHold))}s`;
     grid.innerHTML = emergencyTerraces.map((t, i) => {
@@ -1008,11 +1023,19 @@
     }
     updateDawnHud();
     updateWater(dt);
-    if ((phase === 14 || phase === 15) && !won && !missionFailed) {
+    if ((phase === 14 || phase === 15 || phase === 16) && !won && !missionFailed) {
+      if (phase === 16) {
+        stormIntensity = 0.8 + 0.2 * Math.abs(Math.sin(time * 0.6));
+        if (Math.random() < dt * 0.28) thunderFlash = 1;
+        thunderFlash = Math.max(0, thunderFlash - dt * 2.8);
+        const sVal = document.getElementById('storm-intensity-val');
+        if (sVal) { sVal.textContent = `SEVERE · ${Math.round(stormIntensity * 100)}%`; sVal.style.color = '#ff9e7d'; }
+      }
       const forward = gravityIndex === 1 || gravityIndex === 2;
+      const rainBoost = phase === 16 ? 1.45 : 1;
       for (let i = 0; i < emergencyTerraces.length; i++) {
         const t = emergencyTerraces[i];
-        t.level += dt * t.inflow;
+        t.level += dt * t.inflow * rainBoost;
         if (t.open) {
           t.level -= dt * 3.4;
           const next = phase === 15 ? (forward ? i + 1 : i - 1) : i + 1;
