@@ -143,7 +143,7 @@
         </div>
         <div class="sluice-controls" id="sluice-controls"></div></div>
       </div>
-      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button><button type="button" id="start-phase13">Play Phase 13</button><button type="button" id="start-phase14">Play Phase 14</button><button type="button" id="start-phase15">Play Phase 15</button><button type="button" id="start-phase16">Play Phase 16</button><button type="button" id="start-phase17">Play Phase 17</button><button type="button" id="start-phase18">Play Phase 18</button></div>
+      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button><button type="button" id="start-phase10">Play Phase 10</button><button type="button" id="start-phase11">Play Phase 11</button><button type="button" id="start-phase12">Play Phase 12</button><button type="button" id="start-phase13">Play Phase 13</button><button type="button" id="start-phase14">Play Phase 14</button><button type="button" id="start-phase15">Play Phase 15</button><button type="button" id="start-phase16">Play Phase 16</button><button type="button" id="start-phase17">Play Phase 17</button><button type="button" id="start-phase18">Play Phase 18</button><button type="button" id="start-phase19">Play Phase 19</button></div>
       <div class="split-lane-panel" id="master-astro-hud" style="bottom:14px;top:auto;display:none;" aria-live="polite">
         <div class="triangulation-heading"><strong>Master Astrolabe</strong><span class="dawn-time" id="master-progress">0 / 3 aligned</span></div>
         <div id="master-ring-rows" style="margin-top:6px;display:grid;gap:5px;"></div>
@@ -342,7 +342,7 @@
     if (phase === 9 || phase === 10 || phase === 11 || phase === 12) drawSplitLaneDivider();
     if (phase === 12) drawPhase12Channels();
     if (phase === 13 || phase === 16) drawStormEffects();
-    if (phase === 17) drawMasterAstrolabe();
+    if (phase === 17 || phase === 19) drawMasterAstrolabe();
     if ((phase === 10 || phase === 11 || phase === 12) && dualTriAnim > 0) drawDualTriangulationBurst();
     terrace(555, 690, 1670, '#61745a', true);
     terrace(640, -20, 1180, '#586f55', true);
@@ -632,6 +632,22 @@
   document.getElementById('start-phase16').addEventListener('click', startPhase16);
   document.getElementById('start-phase17').addEventListener('click', startPhase17);
   document.getElementById('start-phase18').addEventListener('click', startPhase18);
+  document.getElementById('start-phase19').addEventListener('click', startPhase19);
+  function startPhase19() {
+    phase = 19; DAWN_LIMIT = 60; dawnRemaining = DAWN_LIMIT; dawnWarningShown = false; dawnCriticalShown = false; dawnFinalShown = false;
+    won = false; ringMode = false; missionFailed = false; masterSelected = 0;
+    masterRings[0].target = 135; masterRings[0].angle = 15;
+    masterRings[1].target = 255; masterRings[1].angle = 135;
+    masterRings[2].target = 345; masterRings[2].angle = 225;
+    terraces.forEach((t, i) => t.level = [56, 50, 46][i]);
+    document.getElementById('split-lane-panel').classList.remove('visible');
+    document.getElementById('emergency-hud').style.display = 'none';
+    document.getElementById('storm-hud').style.display = 'none';
+    document.getElementById('level-unlock').classList.remove('visible');
+    objective.textContent = 'Phase 19 · Final star alignment before dawn';
+    renderMasterHud(); updateHud(); updateDawnHud('Final star countdown');
+    say('Phase 19 · Final Star Challenge! Align Nila 135°, Agni 255°, Soma 345° in 01:00!');
+  }
   function startPhase18() {
     phase = 18; won = false; ringMode = false; missionFailed = false; emergencyHold = 0; emergencyWarned = false;
     sharedWaterSupply = 100; waterConsumption = 0;
@@ -672,8 +688,8 @@
     const panel = document.getElementById('master-astro-hud');
     const rows = document.getElementById('master-ring-rows');
     if (!panel || !rows) return;
-    panel.style.display = phase === 17 ? 'block' : 'none';
-    if (phase !== 17) return;
+    panel.style.display = (phase === 17 || phase === 19) ? 'block' : 'none';
+    if (phase !== 17 && phase !== 19) return;
     const count = masterRings.filter(r => Math.abs(angleDifference(r.angle, r.target)) <= 4).length;
     document.getElementById('master-progress').textContent = `${count} / 3 aligned`;
     rows.innerHTML = masterRings.map((r, i) => {
@@ -695,10 +711,10 @@
       masterRings[idx].angle = (masterRings[idx].angle + Number(btn.dataset.masterStep) * 15 + 360) % 360;
       if (masterRings.every(r => Math.abs(angleDifference(r.angle, r.target)) <= 4)) {
         won = true;
-        document.getElementById('level-unlock-text').textContent = '✓ Phase 17 complete · Master Astrolabe aligned!';
-        document.getElementById('start-phase17').style.display = 'none';
+        document.getElementById('level-unlock-text').textContent = phase === 19 ? '✓ Phase 19 complete · Final Star Challenge won!' : '✓ Phase 17 complete · Master Astrolabe aligned!';
+        document.getElementById(`start-phase${phase}`).style.display = 'none';
         document.getElementById('level-unlock').classList.add('visible');
-        say('Master Astrolabe aligned! All three star targets synchronized.');
+        say(phase === 19 ? 'Final Star Challenge complete before dawn!' : 'Master Astrolabe aligned! All three star targets synchronized.');
       }
       renderMasterHud();
     }));
@@ -1118,6 +1134,16 @@
     }
     updateDawnHud();
     updateWater(dt);
+    if (phase === 19 && !won && !missionFailed) {
+      dawnRemaining = Math.max(0, dawnRemaining - dt);
+      if (dawnRemaining <= 0) {
+        missionFailed = true;
+        say('Sunrise! Final Star Challenge failed. Press Play Phase 19 to retry.');
+        document.getElementById('level-unlock-text').textContent = 'Dawn passed · Retry Phase 19';
+        document.getElementById('start-phase19').style.display = 'inline-block';
+        document.getElementById('level-unlock').classList.add('visible');
+      }
+    }
     if ((phase === 14 || phase === 15 || phase === 16 || phase === 18) && !won && !missionFailed) {
       if (phase === 18) {
         const openCount = emergencyTerraces.filter(t => t.open).length;
