@@ -98,6 +98,18 @@
     .sluice-btn { flex: 1 1 46%; padding: 4px 6px; border: 1px solid #ffffff24; border-radius: 6px; background: #ffffff0a; color: #dce5d8; font: 9px ui-monospace, monospace; cursor: pointer; }
     .sluice-btn.open { border-color: #9ce4b588; background: #204b39cc; color: #dff7df; }
     .level-unlock button { margin-left: 8px; padding: 4px 9px; border: 1px solid #a9e2bd88; border-radius: 999px; background: #25573f; color: #effbe8; font: 10px system-ui; cursor: pointer; pointer-events: auto; }
+    .split-lane-panel { position: absolute; left: 50%; top: 76px; transform: translateX(-50%); width: min(460px, calc(100% - 28px)); padding: 10px 12px; border: 1px solid #d6e8d24a; border-radius: 12px; background: #101a2be8; box-shadow: 0 8px 26px #0006; backdrop-filter: blur(9px); display: none; }
+    .split-lane-panel.visible { display: block; }
+    .split-lane-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+    .lane-card { padding: 8px 10px; border: 1px solid #ffffff1a; border-radius: 9px; background: #ffffff08; cursor: pointer; transition: .18s ease; }
+    .lane-card.active { border-color: #a9e2bd99; background: #204b3966; box-shadow: 0 0 12px #91c8a322 inset; }
+    .lane-title { display: flex; justify-content: space-between; align-items: center; font: 700 10px system-ui; color: #eef5df; }
+    .lane-flow { font-size: 9px; color: #a7bdba; margin: 3px 0 5px; }
+    .lane-target { font: 10px ui-monospace, monospace; color: #f1d18b; margin-top: 5px; }
+    .lane-target.aligned { color: #9ce4b5; }
+    .lane-actions { display: flex; gap: 5px; margin-top: 6px; }
+    .lane-actions button { flex: 1; padding: 4px 5px; border: 1px solid #ffffff24; border-radius: 6px; background: #ffffff0c; color: #eef5df; font: 9px ui-monospace, monospace; cursor: pointer; }
+    .lane-actions button.open { border-color: #9ce4b588; background: #204b39cc; }
     @keyframes dawn-pulse { from { box-shadow: 0 0 8px #ed827233; } to { box-shadow: 0 0 24px #ed8272aa; } }
   </style>
 </head>
@@ -131,7 +143,11 @@
         </div>
         <div class="sluice-controls" id="sluice-controls"></div></div>
       </div>
-      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button></div>
+      <div class="level-unlock" id="level-unlock" role="status"><span id="level-unlock-text">✓ Tutorial complete · Level 2 unlocked</span><button type="button" id="start-phase8">Play Phase 8</button><button type="button" id="start-phase9">Play Phase 9</button></div>
+      <div class="split-lane-panel" id="split-lane-panel" aria-live="polite">
+        <div class="triangulation-heading"><strong>Split-Lane Control</strong><span class="dawn-time">Tab / Click lane · Q/E turn</span></div>
+        <div class="split-lane-grid" id="split-lane-grid"></div>
+      </div>
       <div class="phase-metrics" id="phase-metrics" aria-live="polite">
         <span class="panel-label" id="phase-badge">Phase 8 · Gravity Final</span>
         <div class="metric-row"><span>Water stability</span><strong id="metric-stability">100%</strong></div>
@@ -181,6 +197,11 @@
   const keys = new Set();
   let DAWN_LIMIT = 90;
   let phase = 7, level3Unlocked = false;
+  let activeLane = 0;
+  const splitLanes = [
+    { name: 'Left Lane', flowLabel: 'Steady inflow · slow drain', level: 52, gateOpen: false, star: 'Nila', target: 75, angle: 15, inflow: 1.05, drain: 1.6 },
+    { name: 'Right Lane', flowLabel: 'Light inflow · fast drain', level: 48, gateOpen: false, star: 'Agni', target: 255, angle: 195, inflow: 0.45, drain: 2.35 }
+  ];
   let lastTime = 0, time = 0, toastTimer = 0, won = false, ringMode = false, selectedRing = 0, missionFailed = false;
   let stars = [];
   let dpr = 1, viewW = 0, viewH = 0;
@@ -287,6 +308,7 @@
     // Layered rice paddies and their stepped earth banks
     terrace(490, -50, 900, '#526b59', true);
     if (phase === 8) drawHillsideChannels();
+    if (phase === 9) drawSplitLaneDivider();
     terrace(555, 690, 1670, '#61745a', true);
     terrace(640, -20, 1180, '#586f55', true);
     terrace(712, 840, 1720, '#5e7151', true);
@@ -553,8 +575,9 @@
   }
   window.addEventListener('keydown', e => {
     if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
-    if ((e.key === 'e' || e.key === 'E') && !e.repeat) interact();
-    if ((e.key === 'q' || e.key === 'Q') && !e.repeat) rotateRing(-1);
+    if (e.key === 'Tab' && phase === 9) { e.preventDefault(); activeLane = 1 - activeLane; renderSplitLanePanel(); return; }
+    if ((e.key === 'e' || e.key === 'E') && !e.repeat) { if (phase === 9) { rotateActiveLane(1); return; } interact(); }
+    if ((e.key === 'q' || e.key === 'Q') && !e.repeat) { if (phase === 9) { rotateActiveLane(-1); return; } rotateRing(-1); }
     if (/^[1-3]$/.test(e.key) && ringMode) { selectedRing = Number(e.key) - 1; updateRingPanel(); }
     if (e.key === 'r' || e.key === 'R') reset();
     keys.add(e.key);
@@ -563,6 +586,79 @@
   window.addEventListener('blur', () => keys.clear());
   document.getElementById('restart').addEventListener('click', reset);
   document.getElementById('start-phase8').addEventListener('click', startPhase8);
+  document.getElementById('start-phase9').addEventListener('click', startPhase9);
+  function drawSplitLaneDivider() {
+    ctx.save();
+    ctx.strokeStyle = '#d9c99699'; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(800, 420); ctx.lineTo(800, 880); ctx.stroke();
+    ctx.strokeStyle = 'rgba(136, 206, 198, 0.5)'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(410, 460); ctx.lineTo(410, 820); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(1190, 460); ctx.lineTo(1190, 820); ctx.stroke();
+    ctx.restore();
+  }
+  function renderSplitLanePanel() {
+    const panel = document.getElementById('split-lane-panel');
+    const grid = document.getElementById('split-lane-grid');
+    if (!panel || !grid) return;
+    panel.classList.toggle('visible', phase === 9);
+    if (phase !== 9) return;
+    grid.innerHTML = splitLanes.map((lane, i) => {
+      const diff = angleDifference(lane.angle, lane.target);
+      const aligned = Math.abs(diff) <= 4;
+      const warn = lane.level >= 80 || lane.level <= 25;
+      return `<div class="lane-card${i === activeLane ? ' active' : ''}" data-lane-select="${i}">
+        <div class="lane-title"><span>${lane.name}</span><span>${Math.round(lane.level)}%</span></div>
+        <div class="lane-flow">${lane.flowLabel}</div>
+        <div class="water-track"><div class="water-fill${warn ? ' warning' : ''}" style="width:${lane.level}%"></div></div>
+        <div class="lane-target${aligned ? ' aligned' : ''}">${lane.star} ${lane.target}° · ${aligned ? 'ALIGNED' : `${Math.round(lane.angle)}° (Δ${diff > 0 ? '+' : ''}${Math.round(diff)}°)`}</div>
+        <div class="lane-actions">
+          <button type="button" class="${lane.gateOpen ? 'open' : ''}" data-lane-gate="${i}">${lane.gateOpen ? 'OPEN' : 'SHUT'}</button>
+          <button type="button" data-lane-step="-1" data-lane-idx="${i}">−15°</button>
+          <button type="button" data-lane-step="1" data-lane-idx="${i}">+15°</button>
+        </div>
+      </div>`;
+    }).join('');
+    grid.querySelectorAll('[data-lane-select]').forEach(el => el.addEventListener('click', () => { activeLane = Number(el.dataset.laneSelect); renderSplitLanePanel(); }));
+    grid.querySelectorAll('[data-lane-gate]').forEach(btn => btn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const idx = Number(btn.dataset.laneGate);
+      splitLanes[idx].gateOpen = !splitLanes[idx].gateOpen;
+      say(`${splitLanes[idx].name} sluice ${splitLanes[idx].gateOpen ? 'opened' : 'closed'}.`);
+      renderSplitLanePanel();
+    }));
+    grid.querySelectorAll('[data-lane-step]').forEach(btn => btn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      activeLane = Number(btn.dataset.laneIdx);
+      rotateActiveLane(Number(btn.dataset.laneStep));
+    }));
+  }
+  function rotateActiveLane(dir) {
+    if (won || phase !== 9) return;
+    const lane = splitLanes[activeLane];
+    lane.angle = (lane.angle + dir * 15 + 360) % 360;
+    const bothAligned = splitLanes.every(l => Math.abs(angleDifference(l.angle, l.target)) <= 4);
+    const bothBalanced = splitLanes.every(l => l.level >= 35 && l.level <= 75);
+    if (bothAligned && bothBalanced) {
+      won = true;
+      document.getElementById('level-unlock-text').textContent = '✓ Phase 9 complete · Ready for next phase';
+      document.getElementById('start-phase8').style.display = 'none';
+      document.getElementById('start-phase9').style.display = 'none';
+      document.getElementById('level-unlock').classList.add('visible');
+      say('Dual-lane mission complete! Proceeding to the next phase.');
+    } else if (bothAligned) {
+      say('Both stars aligned! Balance both lane water levels between 35% and 75%.');
+    }
+    renderSplitLanePanel();
+  }
+  function startPhase9() {
+    phase = 9; won = false; ringMode = false; missionFailed = false; activeLane = 0;
+    splitLanes[0].level = 52; splitLanes[0].gateOpen = false; splitLanes[0].angle = 15;
+    splitLanes[1].level = 48; splitLanes[1].gateOpen = false; splitLanes[1].angle = 195;
+    document.getElementById('level-unlock').classList.remove('visible');
+    objective.textContent = 'Phase 9 · Align & balance both lanes';
+    renderSplitLanePanel(); updateHud();
+    say('Phase 9 · Split-Lane Introduction! Use Tab or click to switch lanes.');
+  }
   function drawHillsideChannels() {
     ctx.save();
     ctx.strokeStyle = 'rgba(136, 206, 198, 0.52)';
@@ -660,6 +756,14 @@
     }
     updateDawnHud();
     updateWater(dt);
+    if (phase === 9 && !won) {
+      splitLanes.forEach(lane => {
+        lane.level += dt * lane.inflow;
+        if (lane.gateOpen) lane.level -= dt * lane.drain;
+        lane.level = Math.max(8, Math.min(100, lane.level));
+      });
+      renderSplitLanePanel();
+    }
     updatePhaseMetrics();
     requestAnimationFrame(update);
   }
